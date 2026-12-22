@@ -687,6 +687,27 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.json-preview--muted {
+  color: var(--muted);
+}
+
+/* Legacy keys + purge */
+.purge-preview {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+}
+
+.purge-preview .json-preview {
+  color: var(--danger);
+}
+
+.purge-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 /* Status footer */
 .status {
   margin-top: 0.5rem;

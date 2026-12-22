@@ -20,4 +20,4 @@ Entry point for Firebase and FlutterFire-related enforceable rules.
 | File | Topic |
 |------|--------|
 | [`security-public-repos.md`](security-public-repos.md) | What not to commit; FlutterFire files |
-| [`remote-config-store-ops.md`](remote-config-store-ops.md) | Store review / updater RC integration |
+| [`remote-config-store-ops.md`](remote-config-store-ops.md) | Content policy / store updater RC integration |

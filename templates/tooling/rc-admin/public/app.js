@@ -3,11 +3,13 @@
 import {
   api,
   applyFirebaseBadge,
+  formatJson,
   getSelectors,
   getSwitch,
   keysFirebaseState,
   pickFirstConfig,
   resolveKeysPreview,
+  resolveLegacyKeysPreview,
   setAppVersion,
   setButtonsBusy,
   setLoaderMessage,
@@ -17,22 +19,26 @@ import {
   updatePresetExamples,
   updatePublishPreview,
 } from './shared.js';
+import { initLegacyCleanup } from './tabs/legacy-cleanup.js';
 import { initStoreUpdaterTab } from './tabs/store-updater.js';
-import { validateReviewVersion } from './version-validate.js';
+import { validateTargetVersion } from './version-validate.js';
 
-/** @type {'storeReview' | 'storeUpdater'} */
-let activeTab = 'storeReview';
+/** @type {'contentPolicy' | 'storeUpdater'} */
+let activeTab = 'contentPolicy';
 
 /** @type {Record<string, unknown | null>} */
 let cachedConfig = {};
 
+/** @type {Record<string, unknown | null>} */
+let cachedLegacyConfig = {};
+
 function releaseBusy() {
   setButtonsBusy(false);
-  validateReviewVersionField();
+  validateTargetVersionField();
 }
 
 /**
- * @param {'storeReview' | 'storeUpdater'} tab
+ * @param {'contentPolicy' | 'storeUpdater'} tab
  */
 function switchTab(tab) {
   activeTab = tab;
@@ -50,28 +56,28 @@ function switchTab(tab) {
   updatePresetExamples(tab);
 }
 
-function readReviewPayload() {
-  const versionEl = document.getElementById('review-version');
+function readPolicyPayload() {
+  const versionEl = document.getElementById('policy-version');
   const raw =
     versionEl instanceof HTMLInputElement
       ? versionEl.value.trim() || '0.0.0'
       : '0.0.0';
-  const validated = validateReviewVersion(raw);
+  const validated = validateTargetVersion(raw);
   return {
-    is_enabled: getSwitch('review-is-enabled'),
-    review_version: validated.valid ? validated.value : raw,
+    is_enabled: getSwitch('policy-is-enabled'),
+    target_version: validated.valid ? validated.value : raw,
   };
 }
 
 /**
  * @returns {boolean}
  */
-function validateReviewVersionField() {
-  const versionEl = document.getElementById('review-version');
-  const errorEl = document.getElementById('review-version-error');
-  const pushBtn = document.getElementById('review-push');
+function validateTargetVersionField() {
+  const versionEl = document.getElementById('policy-version');
+  const errorEl = document.getElementById('policy-version-error');
+  const pushBtn = document.getElementById('policy-push');
   const raw = versionEl instanceof HTMLInputElement ? versionEl.value : '';
-  const result = validateReviewVersion(raw);
+  const result = validateTargetVersion(raw);
 
   if (versionEl instanceof HTMLInputElement) {
     versionEl.classList.toggle('input--invalid', !result.valid);
@@ -110,7 +116,7 @@ function readUpdatePayload() {
 }
 
 function getActivePayload() {
-  return activeTab === 'storeReview' ? readReviewPayload() : readUpdatePayload();
+  return activeTab === 'contentPolicy' ? readPolicyPayload() : readUpdatePayload();
 }
 
 function refreshPreview() {
@@ -120,10 +126,35 @@ function refreshPreview() {
   updatePublishPreview(activeTab, keys, payload, cachedConfig);
 
   const badgeId =
-    activeTab === 'storeReview' ? 'review-firebase-badge' : 'update-firebase-badge';
+    activeTab === 'contentPolicy' ? 'policy-firebase-badge' : 'update-firebase-badge';
   applyFirebaseBadge(
     document.getElementById(badgeId),
     keysFirebaseState(cachedConfig, keys),
+  );
+
+  if (activeTab === 'contentPolicy') {
+    refreshLegacyPreview(flavor, platform);
+  }
+}
+
+/**
+ * @param {string} flavor
+ * @param {'android' | 'ios' | 'both'} platform
+ */
+function refreshLegacyPreview(flavor, platform) {
+  const legacyKeys = resolveLegacyKeysPreview('contentPolicy', flavor, platform);
+  const currentEl = document.getElementById('policy-legacy-current');
+  const state = keysFirebaseState(cachedLegacyConfig, legacyKeys);
+  applyFirebaseBadge(document.getElementById('policy-legacy-badge'), state);
+  if (!currentEl) return;
+  if (state === 'unset') {
+    currentEl.textContent = 'Not set — legacy keys are gone or were never published.';
+    return;
+  }
+  currentEl.textContent = formatJson(
+    Object.fromEntries(
+      legacyKeys.map((key) => [key, cachedLegacyConfig[key] ?? null]),
+    ),
   );
 }
 
@@ -136,7 +167,11 @@ async function loadMeta() {
   if (versionEl) versionEl.textContent = meta.appVersion;
   setAppVersion(meta.appVersion);
   configureFlavorSelector(meta.flavors ?? []);
-  updatePresetExamples('storeReview');
+  const hasLegacyKeys = (meta.legacyKeys ?? []).length > 0;
+  document.querySelectorAll('[data-legacy]').forEach((el) => {
+    if (el instanceof HTMLElement) el.hidden = !hasLegacyKeys;
+  });
+  updatePresetExamples('contentPolicy');
   updatePresetExamples('storeUpdater');
   return meta;
 }
@@ -187,29 +222,39 @@ function configureFlavorSelector(flavors) {
 
 async function refreshConfig() {
   setLoaderMessage('Fetching Remote Config values…');
-  const data = await api('/api/config');
-  cachedConfig = data.config ?? {};
+  let data = await api('/api/config');
 
   if (data.needsGroupMigration) {
     setStatus('loading', 'Organizing keys into Console groups…');
     await api('/api/sync-groups');
-    const refreshed = await api('/api/config');
-    cachedConfig = refreshed.config ?? {};
+    data = await api('/api/config');
   }
 
+  cachedConfig = data.config ?? {};
+  cachedLegacyConfig = data.legacyConfig ?? {};
   return cachedConfig;
 }
 
-function applyReviewToForm(value) {
-  const versionEl = document.getElementById('review-version');
+/**
+ * Defaults the dual-write switch to on only while legacy keys still exist.
+ */
+function syncLegacySwitchDefault() {
+  const anyLegacySet = Object.values(cachedLegacyConfig).some(
+    (value) => value != null,
+  );
+  setSwitch('policy-sync-legacy', anyLegacySet);
+}
+
+function applyPolicyToForm(value) {
+  const versionEl = document.getElementById('policy-version');
   if (value && typeof value === 'object') {
     const obj = /** @type {Record<string, unknown>} */ (value);
-    setSwitch('review-is-enabled', Boolean(obj.is_enabled));
+    setSwitch('policy-is-enabled', Boolean(obj.is_enabled));
     if (versionEl instanceof HTMLInputElement) {
-      versionEl.value = String(obj.review_version ?? '0.0.0');
+      versionEl.value = String(obj.target_version ?? obj.review_version ?? '0.0.0');
     }
   } else {
-    setSwitch('review-is-enabled', false);
+    setSwitch('policy-is-enabled', false);
     if (versionEl instanceof HTMLInputElement) {
       versionEl.value = '0.0.0';
     }
@@ -234,12 +279,12 @@ function applyUpdateToForm(value) {
   }
 }
 
-async function loadReviewForm() {
+async function loadPolicyForm() {
   const { flavor, platform } = getSelectors();
-  const keys = resolveKeysPreview('storeReview', flavor, platform);
-  applyReviewToForm(pickFirstConfig(cachedConfig, keys));
+  const keys = resolveKeysPreview('contentPolicy', flavor, platform);
+  applyPolicyToForm(pickFirstConfig(cachedConfig, keys));
   refreshPreview();
-  validateReviewVersionField();
+  validateTargetVersionField();
 }
 
 async function loadUpdaterForm() {
@@ -254,8 +299,8 @@ async function loadActiveTab(silent = false) {
     setButtonsBusy(true);
     if (!silent) setStatus('loading', 'Reloading from Firebase…');
     await refreshConfig();
-    if (activeTab === 'storeReview') {
-      await loadReviewForm();
+    if (activeTab === 'contentPolicy') {
+      await loadPolicyForm();
     } else {
       await loadUpdaterForm();
     }
@@ -271,9 +316,9 @@ async function onSelectorsChanged() {
   await loadActiveTab(true);
 }
 
-async function pushReview() {
-  if (!validateReviewVersionField()) {
-    setStatus('error', 'Fix review_version before pushing');
+async function pushPolicy() {
+  if (!validateTargetVersionField()) {
+    setStatus('error', 'Fix target_version before pushing');
     return;
   }
   const { flavor, platform } = getSelectors();
@@ -281,14 +326,15 @@ async function pushReview() {
     setButtonsBusy(true);
     setStatus('loading', 'Publishing to Firebase…');
     const result = await api('/api/push', {
-      feature: 'storeReview',
+      feature: 'contentPolicy',
       flavor,
       platform,
-      payload: readReviewPayload(),
+      payload: readPolicyPayload(),
+      syncLegacy: getSwitch('policy-sync-legacy'),
     });
     setStatus('ok', result.message ?? 'Published');
     await refreshConfig();
-    await loadReviewForm();
+    await loadPolicyForm();
   } catch (err) {
     setStatus('error', err instanceof Error ? err.message : String(err));
   } finally {
@@ -296,19 +342,23 @@ async function pushReview() {
   }
 }
 
-async function presetReview(path) {
+async function presetPolicy(path) {
   const { flavor, platform } = getSelectors();
   try {
     setButtonsBusy(true);
     setStatus('loading', 'Applying preset…');
-    const result = await api(path, { flavor, platform });
+    const result = await api(path, {
+      flavor,
+      platform,
+      syncLegacy: getSwitch('policy-sync-legacy'),
+    });
     if (result.payload) {
-      applyReviewToForm(result.payload);
+      applyPolicyToForm(result.payload);
       refreshPreview();
     }
     setStatus('ok', result.message ?? 'Preset applied');
     await refreshConfig();
-    await loadReviewForm();
+    await loadPolicyForm();
   } catch (err) {
     setStatus('error', err instanceof Error ? err.message : String(err));
   } finally {
@@ -317,36 +367,35 @@ async function presetReview(path) {
 }
 
 function bindFormPreviewListeners() {
-  const reviewFields = ['review-is-enabled', 'review-version'];
   const updateFields = ['update-is-enabled', 'update-min-version', 'update-force'];
 
-  document.getElementById('review-version')?.addEventListener('input', () => {
-    validateReviewVersionField();
+  document.getElementById('policy-version')?.addEventListener('input', () => {
+    validateTargetVersionField();
     refreshPreview();
   });
-  document.getElementById('review-version')?.addEventListener('blur', () => {
-    validateReviewVersionField();
+  document.getElementById('policy-version')?.addEventListener('blur', () => {
+    validateTargetVersionField();
   });
 
-  for (const id of ['review-is-enabled', ...updateFields]) {
+  for (const id of ['policy-is-enabled', ...updateFields]) {
     const el = document.getElementById(id);
     el?.addEventListener('input', () => refreshPreview());
     el?.addEventListener('change', () => refreshPreview());
   }
 }
 
-function bindReviewTab() {
-  document.getElementById('review-load')?.addEventListener('click', () => {
+function bindPolicyTab() {
+  document.getElementById('policy-load')?.addEventListener('click', () => {
     loadActiveTab();
   });
-  document.getElementById('review-push')?.addEventListener('click', () => {
-    pushReview();
+  document.getElementById('policy-push')?.addEventListener('click', () => {
+    pushPolicy();
   });
-  document.getElementById('review-on')?.addEventListener('click', () => {
-    presetReview('/api/presets/review-on');
+  document.getElementById('policy-on')?.addEventListener('click', () => {
+    presetPolicy('/api/presets/policy-on');
   });
-  document.getElementById('review-off')?.addEventListener('click', () => {
-    presetReview('/api/presets/review-off');
+  document.getElementById('policy-off')?.addEventListener('click', () => {
+    presetPolicy('/api/presets/policy-off');
   });
 }
 
@@ -355,7 +404,7 @@ async function init() {
 
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const tab = /** @type {'storeReview' | 'storeUpdater'} */ (btn.dataset.tab);
+      const tab = /** @type {'contentPolicy' | 'storeUpdater'} */ (btn.dataset.tab);
       if (tab) {
         switchTab(tab);
         loadActiveTab(true);
@@ -370,7 +419,7 @@ async function init() {
   });
 
   bindFormPreviewListeners();
-  bindReviewTab();
+  bindPolicyTab();
 
   initStoreUpdaterTab({
     getSelectors,
@@ -384,13 +433,26 @@ async function init() {
     api,
   });
 
+  initLegacyCleanup({
+    api,
+    setButtonsBusy,
+    releaseBusy,
+    setStatus,
+    onPurged: async () => {
+      await refreshConfig();
+      syncLegacySwitchDefault();
+      await loadPolicyForm();
+    },
+  });
+
   try {
     await loadMeta();
     await refreshConfig();
-    await loadReviewForm();
+    syncLegacySwitchDefault();
+    await loadPolicyForm();
     setPageState('ready');
     setStatus('idle', 'Ready — values loaded from Firebase');
-    validateReviewVersionField();
+    validateTargetVersionField();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     setPageState('error', message);

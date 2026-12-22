@@ -16,7 +16,7 @@ Copy sections into `ai_specs/features/remote-config-store-ops/README.md`:
 
 ## Scope
 
-- Store review UI gating via Firebase RC
+- Content policy UI gating via Firebase RC
 - Min-version / force-update prompts
 - Local RC admin panel (`tool/firebase/rc-admin/`)
 
@@ -44,7 +44,7 @@ Copy sections into `ai_specs/features/remote-config-store-ops/README.md`:
 | Phase | Status | Notes |
 |-------|--------|-------|
 | 0 Analyze | done | Manifest in ai_docs/integrations/ |
-| 1 Dart modules | done | _store_review, _store_updater |
+| 1 Dart modules | done | _content_policy, _store_updater |
 | 2 App shell | done | BlocProvider + UpdateViewModel.init |
 | 3 RC admin | done | tool/firebase/rc-admin |
 | 4 Build wiring | done | Makefile targets |

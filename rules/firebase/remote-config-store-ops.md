@@ -22,13 +22,13 @@ Enforceable rules for Firebase Remote Config keys, the local RC admin tool, and 
 
 ## Parameter groups
 
-- When using the rc-admin tool, **must** store parameters inside `parameterGroups` (**Store Review**, **Store Updater**), not as unmanaged loose top-level keys.
+- When using the rc-admin tool, **must** store parameters inside `parameterGroups` (**Content Policy**, **Store Updater**), not as unmanaged loose top-level keys.
 - Group membership is **organizational** — Dart still reads flat key names at runtime.
 - Every publish **must** set `valueType: JSON` for managed parameters.
 
 ## Secrets and repo hygiene
 
-- **Must not** commit: `tool/firebase/rc-admin/.env`, service account JSON, `node_modules/`.
+- **Must not** commit: `tool/firebase/rc-admin/.env`, service account JSON, `node_modules/`, `backups/`.
 - Service account keys **should** live outside the repository; when used, set absolute path in `.env`.
 - **May** omit `GOOGLE_APPLICATION_CREDENTIALS` when developers use `firebase login` — resolved in `credentials.js` (never commit refresh tokens).
 - **Must not** embed Firebase project IDs or package names in toolkit templates — use placeholders (`{{FIREBASE_PROJECT_ID}}`, etc.).
@@ -41,9 +41,15 @@ Enforceable rules for Firebase Remote Config keys, the local RC admin tool, and 
 
 ## Payload contracts
 
-- Store review JSON **must** match `ReviewEntity`: `is_enabled`, `review_version` (semver name only).
+- Content policy JSON **must** match `ContentPolicyEntity`: `is_enabled`, `target_version` (semver name only).
 - Store updater JSON **must** match `UpdateEntity`: `is_enabled`, `min_version`, `force_update`.
 - Admin validation (`payloads.js`, `version-validate.js`) **must** stay aligned with Dart parsing.
+
+## Naming and key renames
+
+- Modules, classes, RC keys, payload fields, and Console groups **must** use the canonical names in the [glossary](../../README.md#glossary-content-policy-and-store-updater).
+- Renaming a live RC key or payload field **must** follow dual-read (app) → dual-write (tool) → purge, per [`content-policy.md`](../../patterns/modules/content-policy.md#migrating-rc-keys-on-a-live-app). A hard rename **must not** ship while a build in users' hands or in store review still reads the old key.
+- Legacy keys **must** be removed through the rc-admin purge flow (backup + preview + token), not by hand in the Console.
 
 ## Deployment mode
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Magdy Ebrahim
-# Bootstrap local Firebase RC admin panel (store review + store updater).
+# Bootstrap local Firebase RC admin panel (content policy + store updater).
 # Usage: ./ai_toolkit/setup/scripts/bootstrap-rc-admin.sh [--copy-template]
 #
 # Run from repository root. Requires Node.js 18+.
@@ -34,8 +34,13 @@ if [[ "$COPY_TEMPLATE" == true ]] || [[ ! -f "$TARGET_DIR/server.js" ]]; then
     exit 1
   fi
   mkdir -p "$TARGET_DIR"
-  rsync -a --exclude node_modules --exclude .env "$TEMPLATE_DIR/" "$TARGET_DIR/"
+  rsync -a --exclude node_modules --exclude .env --exclude backups "$TEMPLATE_DIR/" "$TARGET_DIR/"
   echo "Copied RC admin scaffold to tool/firebase/rc-admin/"
+  echo "Note: rc-keys.js, rc-groups.js, public/shared.js now hold template defaults (empty LEGACY_KEY_MAP) — re-apply app keys from the integration manifest."
+fi
+
+if [[ -f "$ROOT/.gitignore" ]] && ! grep -q "rc-admin/backups" "$ROOT/.gitignore"; then
+  echo "Warning: add tool/firebase/rc-admin/backups/ to .gitignore (purge writes Remote Config backups there)"
 fi
 
 if [[ ! -f "$TARGET_DIR/.env" ]]; then

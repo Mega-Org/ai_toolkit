@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Prerequisites and one-time bootstrap for **store review**, **store updater**, and the local **RC admin panel** in a Flutter app using this toolkit.
+Prerequisites and one-time bootstrap for **content policy**, **store updater**, and the local **RC admin panel** in a Flutter app using this toolkit.
 
 ## Fill when
 
@@ -11,6 +11,7 @@ Prerequisites and one-time bootstrap for **store review**, **store updater**, an
 ## References
 
 - Workflow: [`../workflows/integration/remote-config-store-ops.md`](../workflows/integration/remote-config-store-ops.md)
+- Glossary (canonical names): [`../README.md#glossary-content-policy-and-store-updater`](../README.md#glossary-content-policy-and-store-updater)
 - Patterns: [`../patterns/modules/_index.md`](../patterns/modules/_index.md), [`../patterns/tooling/rc-admin-panel.md`](../patterns/tooling/rc-admin-panel.md)
 - Rules: [`../rules/firebase/remote-config-store-ops.md`](../rules/firebase/remote-config-store-ops.md)
 - Bootstrap script: [`scripts/bootstrap-rc-admin.sh`](scripts/bootstrap-rc-admin.sh)
@@ -60,9 +61,9 @@ cp tool/firebase/rc-admin/.env.example tool/firebase/rc-admin/.env
 
 From the integration manifest, edit:
 
-- `rc-keys.js` — `FLAVORS`, `KEY_MAP`
-- `rc-groups.js` — group key lists
-- `public/shared.js` — preview `KEY_MAP` (must match)
+- `rc-keys.js` — `FLAVORS`, `KEY_MAP` (leave `LEGACY_KEY_MAP` empty unless renaming keys on a live app)
+- `rc-groups.js` — group key lists (`LEGACY_GROUP_NAMES` empty for a new app)
+- `public/shared.js` — preview `KEY_MAP` / `LEGACY_KEY_MAP` (must match)
 
 ### 4. Install and run
 
@@ -92,6 +93,7 @@ Ensure the app repo ignores:
 ```gitignore
 tool/firebase/rc-admin/.env
 tool/firebase/rc-admin/node_modules/
+tool/firebase/rc-admin/backups/
 **/secrets/*-rc-admin.json
 ```
 
@@ -99,7 +101,7 @@ tool/firebase/rc-admin/node_modules/
 
 Create two **parameter groups** (names fixed by rc-admin):
 
-- **Store Review**
+- **Content Policy**
 - **Store Updater**
 
 Initial publish can be done via rc-admin presets or manual Console entry. Use **JSON** value type for all managed keys.
@@ -108,7 +110,7 @@ Initial publish can be done via rc-admin presets or manual Console entry. Use **
 
 1. `make rc-admin` → panel loads project id and pubspec version
 2. GET `/api/config` returns all keys from manifest
-3. Push review OFF → app no longer treats build as under review
+3. Push policy OFF → app no longer treats the build as restricted
 4. `dart analyze` clean after Dart module wiring
 
 See [`../reference/checklist-remote-config-store-ops.md`](../reference/checklist-remote-config-store-ops.md).
@@ -122,4 +124,5 @@ See [`../reference/checklist-remote-config-store-ops.md`](../reference/checklist
 | `invalid_client` on Firebase CLI auth | Update `credentials.js` OAuth client ids from current `firebase-tools` (`lib/api.js`) |
 | PERMISSION_DENIED on publish | Grant Remote Config Admin to service account |
 | App ignores RC changes | Restart app; check correct flavor/platform key |
+| Purge returns 409 | Template changed since the preview, or a new key is unset — publish the new keys, then preview again |
 | Port in use | Change `PORT` in `.env` |

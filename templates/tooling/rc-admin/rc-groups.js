@@ -7,16 +7,17 @@
  * Update key lists when {{RC_KEY_MAP}} changes — see rc-keys.js
  */
 
-import { ALL_KEYS } from './rc-keys.js';
+import { ALL_KEYS, LEGACY_KEYS } from './rc-keys.js';
 
 /** @type {Record<string, { description: string, keys: string[] }>} */
 export const PARAMETER_GROUPS = {
-  'Store Review': {
+  'Content Policy': {
     description:
-      'Hide or replace sensitive UI while a specific app version is under App Store / Play Store review.',
+      'Restrict sensitive UI for one specific app version (is_enabled + target_version).',
     keys: [
-      'store_review_config_android',
-      'store_review_config_ios',
+      'content_policy_config_android',
+      'content_policy_config_ios',
+      // While renaming: also list LEGACY_KEY_MAP keys here until purged.
     ],
   },
   'Store Updater': {
@@ -28,7 +29,16 @@ export const PARAMETER_GROUPS = {
   },
 };
 
-const MANAGED_KEYS = new Set(ALL_KEYS);
+/**
+ * Pre-rename Console groups; removed once empty, or by purge.
+ * Empty for a new app — e.g. ['<Old Group Name>'] while renaming a group.
+ *
+ * @type {string[]}
+ */
+export const LEGACY_GROUP_NAMES = [];
+
+const MANAGED_KEY_LIST = [...ALL_KEYS, ...LEGACY_KEYS];
+const MANAGED_KEYS = new Set(MANAGED_KEY_LIST);
 
 /** @type {Map<string, string>} */
 const KEY_TO_GROUP = new Map();
@@ -67,7 +77,7 @@ export function findParameter(template, key) {
  * @returns {string[]}
  */
 export function listTopLevelManagedKeys(template) {
-  return ALL_KEYS.filter((key) => Boolean(template.parameters?.[key]));
+  return MANAGED_KEY_LIST.filter((key) => Boolean(template.parameters?.[key]));
 }
 
 /**
@@ -98,7 +108,7 @@ export function migrateManagedKeysIntoGroups(template) {
   /** @type {string[]} */
   const migrated = [];
 
-  for (const key of ALL_KEYS) {
+  for (const key of MANAGED_KEY_LIST) {
     const topLevel = template.parameters?.[key];
     if (!topLevel) continue;
 
@@ -129,6 +139,11 @@ export function setGroupedParameter(template, key, definition) {
   if (template.parameters?.[key]) {
     delete template.parameters[key];
   }
+  for (const [otherName, group] of Object.entries(template.parameterGroups)) {
+    if (otherName !== groupName && group?.parameters?.[key]) {
+      delete group.parameters[key];
+    }
+  }
 }
 
 /**
@@ -136,24 +151,97 @@ export function setGroupedParameter(template, key, definition) {
  * @returns {boolean}
  */
 export function needsGroupMigration(template) {
-  return listTopLevelManagedKeys(template).length > 0;
+  if (listTopLevelManagedKeys(template).length > 0) return true;
+  return Object.entries(template.parameterGroups ?? {}).some(
+    ([groupName, group]) =>
+      !(groupName in PARAMETER_GROUPS) &&
+      Object.keys(group?.parameters ?? {}).some((key) => MANAGED_KEYS.has(key)),
+  );
 }
 
 /**
+ * Moves managed keys out of foreign groups (e.g. the pre-rename "Store Review")
+ * into their own group. Never deletes a parameter — a key filed in a foreign
+ * group is its only copy in the template.
+ *
  * @param {import('firebase-admin/remote-config').RemoteConfigTemplate} template
+ * @returns {string[]}
  */
-export function pruneManagedKeysFromForeignGroups(template) {
+export function relocateManagedKeysFromForeignGroups(template) {
+  ensureGroupShells(template);
+  /** @type {string[]} */
+  const relocated = [];
+
   for (const [groupName, group] of Object.entries(
     template.parameterGroups ?? {},
   )) {
     if (groupName in PARAMETER_GROUPS) continue;
     if (!group?.parameters) continue;
     for (const key of Object.keys(group.parameters)) {
-      if (MANAGED_KEYS.has(key)) {
+      if (!MANAGED_KEYS.has(key)) continue;
+      const target = getGroupForKey(key);
+      if (!target) continue;
+      template.parameterGroups[target].parameters[key] ??= group.parameters[key];
+      delete group.parameters[key];
+      relocated.push(key);
+    }
+  }
+  return relocated;
+}
+
+/**
+ * Drops legacy group shells that no longer hold any parameter.
+ *
+ * @param {import('firebase-admin/remote-config').RemoteConfigTemplate} template
+ * @returns {string[]} removed group names
+ */
+export function removeEmptyLegacyGroups(template) {
+  /** @type {string[]} */
+  const removed = [];
+  for (const groupName of LEGACY_GROUP_NAMES) {
+    const group = template.parameterGroups?.[groupName];
+    if (!group) continue;
+    if (Object.keys(group.parameters ?? {}).length > 0) continue;
+    delete template.parameterGroups[groupName];
+    removed.push(groupName);
+  }
+  return removed;
+}
+
+/**
+ * @param {import('firebase-admin/remote-config').RemoteConfigTemplate} template
+ * @returns {{ keys: string[], groups: string[] }} legacy keys and group shells present in the template
+ */
+export function listLegacyArtifacts(template) {
+  return {
+    keys: LEGACY_KEYS.filter((key) => Boolean(findParameter(template, key))),
+    groups: LEGACY_GROUP_NAMES.filter((name) =>
+      Boolean(template.parameterGroups?.[name]),
+    ),
+  };
+}
+
+/**
+ * Deletes legacy keys and legacy group shells. Only call once no shipped build
+ * reads the legacy keys anymore.
+ *
+ * @param {import('firebase-admin/remote-config').RemoteConfigTemplate} template
+ * @returns {{ keys: string[], groups: string[] }} what was removed
+ */
+export function purgeLegacyArtifacts(template) {
+  const found = listLegacyArtifacts(template);
+  for (const key of found.keys) {
+    delete template.parameters?.[key];
+    for (const group of Object.values(template.parameterGroups ?? {})) {
+      if (group?.parameters?.[key]) {
         delete group.parameters[key];
       }
     }
   }
+  for (const groupName of found.groups) {
+    delete template.parameterGroups[groupName];
+  }
+  return found;
 }
 
 /**
@@ -161,6 +249,8 @@ export function pruneManagedKeysFromForeignGroups(template) {
  * @returns {string[]}
  */
 export function syncParameterGroups(template) {
-  pruneManagedKeysFromForeignGroups(template);
-  return migrateManagedKeysIntoGroups(template);
+  const relocated = relocateManagedKeysFromForeignGroups(template);
+  const migrated = migrateManagedKeysIntoGroups(template);
+  removeEmptyLegacyGroups(template);
+  return [...relocated, ...migrated];
 }

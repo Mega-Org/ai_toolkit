@@ -105,6 +105,51 @@ These defaults guide future rules and patterns unless an app-specific `ai_docs/`
 - Repository results: `dartz` `Either<Failure, T>`.
 - Common supporting packages: firebase, flutter_gen, responsive_framework, path_provider, and intl.
 
+## Glossary: content policy and store updater
+
+Single source of truth for the Remote Config–driven modules. Docs, templates, and every app that reuses these modules use exactly these names.
+
+| Layer | Content policy | Store updater |
+|-------|----------------|---------------|
+| Folder | `lib/src/_content_policy/` | `lib/src/_store_updater/` |
+| Library file | `content_policy.dart` | `store_updater.dart` |
+| State holder | `ContentPolicyManager` (Cubit, `true` = restricted) | `UpdateViewModel` |
+| Widget wrapper | `ContentPolicyGate` (`restrictedWidget`, `isRestricted(context)`) | update dialog (private) |
+| Route guard | `ContentPolicyRouteGuard` | — |
+| Entity | `ContentPolicyEntity` | `UpdateEntity` |
+| JSON contract | `{ "is_enabled": bool, "target_version": "x.y.z" }` | `{ "is_enabled": bool, "min_version": "x.y.z", "force_update": bool }` |
+| RC keys (`single_app`) | `content_policy_config_android` / `content_policy_config_ios` | `app_update_config_android` / `app_update_config_ios` |
+| Console group | `Content Policy` | `Store Updater` |
+| rc-admin feature id | `contentPolicy` | `storeUpdater` |
+| Pattern doc | [`patterns/modules/content-policy.md`](patterns/modules/content-policy.md) | [`patterns/modules/remote-config-store-updater.md`](patterns/modules/remote-config-store-updater.md) |
+
+**Content policy** restricts sensitive UI for one specific app version. It is named for *what is restricted*, not for why (a store review, a staged rollout, maintenance) or how (Remote Config), so the name survives new uses and reads correctly at call sites (`ContentPolicyGate(child: PriceCard())`). Formerly called "store review" (`_store_review`, `StoreReview*`, `store_review_config_*`, `review_version`); renaming an existing app follows [the migration section](patterns/modules/content-policy.md#migrating-rc-keys-on-a-live-app).
+
+The store updater predates the naming convention below; keep its current names rather than renaming a live integration for consistency alone.
+
+## Naming convention for cross-cutting modules
+
+A self-contained module under `lib/src/_<concern>/` (Remote Config–driven or otherwise app-wide) names every layer after the **concern**, in `snake_case` for files and keys and `PascalCase` for types:
+
+| Layer | Shape | Content policy example |
+|-------|-------|------------------------|
+| Folder + library | `lib/src/_<concern>/<concern>.dart` | `_content_policy/content_policy.dart` |
+| State holder | `<Concern>Manager` | `ContentPolicyManager` |
+| Widget wrapper | `<Concern>Gate` | `ContentPolicyGate` |
+| Route guard | `<Concern>RouteGuard` | `ContentPolicyRouteGuard` |
+| Entity | `<Concern>Entity` | `ContentPolicyEntity` |
+| RC keys | `<concern>_config_android` / `_ios` (prefix `<flavor>_` for `multi_flavor`) | `content_policy_config_android` |
+| Payload | `is_enabled` + a purpose-named version field | `target_version` |
+| Console group | Title Case concern | `Content Policy` |
+
+Rules of thumb:
+
+- Name the **concern**, not the trigger or the transport — avoid `StoreReview*`, `RemoteConfig*Manager`, `FeatureFlag*` for a single-purpose gate.
+- Keep all five layers (folder, classes, RC keys, JSON fields, group) on the same name so the module is recognizable across projects.
+- Renaming a live RC key or payload field is a three-step migration (dual-read → dual-write → purge), never a hard rename.
+
+Reference implementation: [`patterns/modules/content-policy.md`](patterns/modules/content-policy.md).
+
 ## How to use in an app (submodule)
 
 Full guide: [`setup/per-app-integration.md`](setup/per-app-integration.md). Playbook: [`workflows/integration/link-ai-toolkit.md`](workflows/integration/link-ai-toolkit.md).

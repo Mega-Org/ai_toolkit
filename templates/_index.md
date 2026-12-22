@@ -13,7 +13,7 @@ Reusable Markdown skeletons for app-specific specs and documentation. Templates 
 | [`api/`](api/_index.md) | API collection KB, backend contract request/reply/gaps/register, per-feature gaps/edit-briefs, collection handoff |
 | [`specs/`](specs/_index.md) | Root `ai_specs/` README + compact INDEX, feature README/plan/history, fix, and integration templates |
 | [`worklog/`](worklog/_index.md) | Root `ai_worklog/` daily tracking, TODOs, and saved reports |
-| [`tooling/rc-admin/`](tooling/rc-admin/README.md) | Local Firebase RC admin scaffold (store review + updater) |
+| [`tooling/rc-admin/`](tooling/rc-admin/README.md) | Local Firebase RC admin scaffold (content policy + store updater) |
 | [`docs/integration-manifest.md`](docs/integration-manifest.md) | App integration manifest for RC store-ops |
 | [`docs/qa-intake.md`](docs/qa-intake.md) | Optional `ai_docs/qa-intake.md` — Excel/Jira column mapping for bugfix Mode B |
 | [`app-seed/`](app-seed/README.md) | Thin `CLAUDE.md` / `AGENTS.md` / Cursor rule / Makefile snippet for each app |

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Magdy Ebrahim
-/** @typedef {'storeReview' | 'storeUpdater'} Feature */
+/** @typedef {'contentPolicy' | 'storeUpdater'} Feature */
 /** @typedef {string} Flavor */
 /** @typedef {'android' | 'ios' | 'both'} Platform */
 
 /** Keep in sync with rc-keys.js KEY_MAP */
 const KEY_MAP = {
-  storeReview: {
+  contentPolicy: {
     app: {
-      android: 'store_review_config_android',
-      ios: 'store_review_config_ios',
+      android: 'content_policy_config_android',
+      ios: 'content_policy_config_ios',
     },
   },
   storeUpdater: {
@@ -19,6 +19,9 @@ const KEY_MAP = {
     },
   },
 };
+
+/** Keep in sync with rc-keys.js LEGACY_KEY_MAP (empty for a new app) */
+const LEGACY_KEY_MAP = {};
 
 /** @type {string} */
 let appVersion = '0.0.0';
@@ -41,11 +44,30 @@ export function getAppVersion() {
  * @returns {string[]}
  */
 export function resolveKeysPreview(feature, flavor, platform) {
-  const byFlavor = KEY_MAP[feature][flavor];
+  return pickPlatform(KEY_MAP[feature][flavor], platform);
+}
+
+/**
+ * @param {Feature} feature
+ * @param {Flavor} flavor
+ * @param {Platform} platform
+ * @returns {string[]} empty when the feature has no legacy keys
+ */
+export function resolveLegacyKeysPreview(feature, flavor, platform) {
+  const byFlavor = LEGACY_KEY_MAP[feature]?.[flavor];
+  return byFlavor ? pickPlatform(byFlavor, platform) : [];
+}
+
+/**
+ * @param {Record<string, string>} byPlatform
+ * @param {Platform} platform
+ * @returns {string[]}
+ */
+function pickPlatform(byPlatform, platform) {
   if (platform === 'both') {
-    return [byFlavor.android, byFlavor.ios];
+    return [byPlatform.android, byPlatform.ios];
   }
-  return [byFlavor[platform]];
+  return [byPlatform[platform]];
 }
 
 /**
@@ -257,11 +279,15 @@ export function updatePublishPreview(feature, keys, payload, config) {
 }
 
 /**
+ * Buttons with `data-locked="true"` stay disabled when busy is released.
+ *
  * @param {boolean} busy
  */
 export function setButtonsBusy(busy) {
   document.querySelectorAll('.btn').forEach((btn) => {
-    btn.disabled = busy;
+    if (btn instanceof HTMLButtonElement) {
+      btn.disabled = busy || btn.dataset.locked === 'true';
+    }
   });
   document.querySelectorAll('.switch input').forEach((input) => {
     if (input instanceof HTMLInputElement) {
@@ -277,17 +303,15 @@ export function setButtonsBusy(busy) {
 
 /**
  * @param {Feature} feature
- * @param {Flavor} flavor
- * @param {Platform} platform
  */
 export function updatePresetExamples(feature) {
   const version = appVersion;
-  if (feature === 'storeReview') {
-    const onEl = document.getElementById('review-on-example');
+  if (feature === 'contentPolicy') {
+    const onEl = document.getElementById('policy-on-example');
     if (onEl) {
       onEl.textContent = JSON.stringify({
         is_enabled: true,
-        review_version: version,
+        target_version: version,
       });
     }
   } else {

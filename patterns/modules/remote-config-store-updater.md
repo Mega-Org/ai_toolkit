@@ -11,7 +11,7 @@ Pattern for `lib/src/_store_updater/`: Firebase Remote Config–driven **min-ver
 ## References
 
 - Integration workflow: [`../../workflows/integration/remote-config-store-ops.md`](../../workflows/integration/remote-config-store-ops.md)
-- Review sibling: [`remote-config-store-review.md`](remote-config-store-review.md)
+- Content policy sibling: [`content-policy.md`](content-policy.md)
 - RC admin: [`../tooling/rc-admin-panel.md`](../tooling/rc-admin-panel.md)
 - App manifest: `ai_docs/integrations/remote-config-store-ops.md`
 
@@ -57,11 +57,11 @@ In `constants/constants.dart`:
 
 Also define **store listing URLs** per platform (+ flavor when `multi_flavor`) for the update dialog's "Open store" action. Fill from app config — not the toolkit.
 
-Key count matches store review (2 or 4 keys per manifest).
+Key count matches content policy (2 or 4 keys per manifest).
 
 ## `_PlatformConfig`
 
-Same sealed pattern as store review — resolves RC key and store URL.
+Same sealed pattern as content policy — resolves RC key and store URL.
 
 ### `single_app`
 

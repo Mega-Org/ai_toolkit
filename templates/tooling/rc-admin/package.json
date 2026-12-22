@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Local Firebase Remote Config admin panel for store review and store updater",
+  "description": "Local Firebase Remote Config admin panel for content policy and store updater",
   "scripts": {
     "start": "node server.js"
   },

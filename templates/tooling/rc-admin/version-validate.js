@@ -2,17 +2,17 @@
 // Copyright 2026 Magdy Ebrahim
 /**
  * Semver version name validation — keep in sync with:
- * lib/src/_store_review/README.md (Version format)
+ * lib/src/_content_policy/ (ContentPolicyEntity.targetVersion)
  * Flutter pub_semver / PackageInfo.version (major.minor.patch only)
  */
 
-const REVIEW_VERSION_RE = /^\d+\.\d+\.\d+$/;
+const TARGET_VERSION_RE = /^\d+\.\d+\.\d+$/;
 
 /**
  * @param {unknown} version
  * @returns {{ valid: true, value: string } | { valid: false, error: string }}
  */
-export function validateReviewVersion(version) {
+export function validateTargetVersion(version) {
   const trimmed = typeof version === 'string' ? version.trim() : '';
 
   if (!trimmed) {
@@ -27,7 +27,7 @@ export function validateReviewVersion(version) {
   if (/^v/i.test(trimmed)) {
     return { valid: false, error: 'Do not prefix with "v" — use 1.0.0' };
   }
-  if (!REVIEW_VERSION_RE.test(trimmed)) {
+  if (!TARGET_VERSION_RE.test(trimmed)) {
     return {
       valid: false,
       error: 'Must be major.minor.patch with numbers only (e.g. 1.0.0, 1.2.3)',
@@ -41,10 +41,10 @@ export function validateReviewVersion(version) {
  * @param {unknown} version
  * @returns {string}
  */
-export function assertReviewVersion(version) {
-  const result = validateReviewVersion(version);
+export function assertTargetVersion(version) {
+  const result = validateTargetVersion(version);
   if (!result.valid) {
-    throw new Error(`Invalid review_version: ${result.error}`);
+    throw new Error(`Invalid target_version: ${result.error}`);
   }
   return result.value;
 }

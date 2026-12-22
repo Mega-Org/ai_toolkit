@@ -4,13 +4,13 @@
  * Browser copy — keep in sync with tool/firebase/rc-admin/version-validate.js
  */
 
-const REVIEW_VERSION_RE = /^\d+\.\d+\.\d+$/;
+const TARGET_VERSION_RE = /^\d+\.\d+\.\d+$/;
 
 /**
  * @param {unknown} version
  * @returns {{ valid: true, value: string } | { valid: false, error: string }}
  */
-export function validateReviewVersion(version) {
+export function validateTargetVersion(version) {
   const trimmed = typeof version === 'string' ? version.trim() : '';
 
   if (!trimmed) {
@@ -25,7 +25,7 @@ export function validateReviewVersion(version) {
   if (/^v/i.test(trimmed)) {
     return { valid: false, error: 'Do not prefix with "v" — use 1.0.0' };
   }
-  if (!REVIEW_VERSION_RE.test(trimmed)) {
+  if (!TARGET_VERSION_RE.test(trimmed)) {
     return {
       valid: false,
       error: 'Must be major.minor.patch with numbers only (e.g. 1.0.0, 1.2.3)',

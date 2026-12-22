@@ -8,7 +8,7 @@
 
 | File | Module | Topic |
 |------|--------|--------|
-| [`remote-config-store-review.md`](remote-config-store-review.md) | `lib/src/_store_review/` | Hide/replace UI during store review |
+| [`content-policy.md`](content-policy.md) | `lib/src/_content_policy/` | Restrict sensitive UI for one app version (gate + route guard); live RC key migration |
 | [`remote-config-store-updater.md`](remote-config-store-updater.md) | `lib/src/_store_updater/` | Min-version and force-update prompts |
 
 ## References
@@ -16,3 +16,4 @@
 - Integration workflow: [`../../workflows/integration/remote-config-store-ops.md`](../../workflows/integration/remote-config-store-ops.md)
 - RC admin tooling: [`../tooling/rc-admin-panel.md`](../tooling/rc-admin-panel.md)
 - Patterns index: [`../_index.md`](../_index.md)
+- Naming convention for new `lib/src/_<concern>/` modules: [`../../README.md#naming-convention-for-cross-cutting-modules`](../../README.md#naming-convention-for-cross-cutting-modules)

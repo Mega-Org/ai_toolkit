@@ -77,7 +77,7 @@ Feature delivery and bugfix resolve toolkit leaves via [`LOADMAP.md`](LOADMAP.md
 | Clean up imports | [`patterns/dart/absolute-imports.md`](patterns/dart/absolute-imports.md) |
 | Split a large screen into `part` files | [`patterns/dart/part-part-of-library.md`](patterns/dart/part-part-of-library.md) |
 | Link this toolkit into an app (submodule) | [`workflows/integration/link-ai-toolkit.md`](workflows/integration/link-ai-toolkit.md) — setup: [`setup/per-app-integration.md`](setup/per-app-integration.md) |
-| Integrate store review + force update + RC admin | [`workflows/integration/remote-config-store-ops.md`](workflows/integration/remote-config-store-ops.md) |
+| Integrate content policy + force update + RC admin | [`workflows/integration/remote-config-store-ops.md`](workflows/integration/remote-config-store-ops.md) |
 | Add ARB keys in a `@-SECTION-` | [`docs/tooling/l10n-add.md`](docs/tooling/l10n-add.md) — `make l10n-add` (dry-run, then `--apply`) |
 | Trim Cursor MCP / duplicate Figma | [`docs/tooling/cursor-plugins.md`](docs/tooling/cursor-plugins.md) — manual Settings step |
 
@@ -136,13 +136,20 @@ Pattern subfolders (state, data, DI, platform, etc.): [`patterns/_index.md`](pat
 | Multi-step / wizard page flow | [`patterns/flutter/stepped-page-flow.md`](patterns/flutter/stepped-page-flow.md); pair with [`patterns/dart/part-part-of-library.md`](patterns/dart/part-part-of-library.md) for large route UI |
 | Presentation field naming (`TextEditingController`, private `_…Controller`) | [`patterns/flutter/presentation-field-naming.md`](patterns/flutter/presentation-field-naming.md) |
 | Infinite scroll / `PaginatedListView` + `PaginationController` | [`patterns/flutter/pagination-paginated-list-view.md`](patterns/flutter/pagination-paginated-list-view.md) |
-| RC store review / updater modules | [`patterns/modules/_index.md`](patterns/modules/_index.md) |
+| RC content policy / store updater modules | [`patterns/modules/_index.md`](patterns/modules/_index.md); names from the [glossary](README.md#glossary-content-policy-and-store-updater) |
+| Restrict UI for one app version (`ContentPolicyGate`, `ContentPolicyRouteGuard`) | [`patterns/modules/content-policy.md`](patterns/modules/content-policy.md) |
+| Rename RC keys / payload fields on a live app | [`patterns/modules/content-policy.md#migrating-rc-keys-on-a-live-app`](patterns/modules/content-policy.md#migrating-rc-keys-on-a-live-app) |
+| New cross-cutting `lib/src/_<concern>/` module naming | [`README.md#naming-convention-for-cross-cutting-modules`](README.md#naming-convention-for-cross-cutting-modules) |
 | RC admin local panel | [`patterns/tooling/rc-admin-panel.md`](patterns/tooling/rc-admin-panel.md) |
 | iOS pods and builds | [`patterns/platform/ios-pods-and-build.md`](patterns/platform/ios-pods-and-build.md) |
 
 ## Defaults
 
 See **Flutter Defaults** in [`README.md`](README.md).
+
+## Glossary and naming
+
+Canonical module names (content policy, store updater) and the naming convention for cross-cutting `lib/src/_<concern>/` modules: [`README.md#glossary-content-policy-and-store-updater`](README.md#glossary-content-policy-and-store-updater), [`README.md#naming-convention-for-cross-cutting-modules`](README.md#naming-convention-for-cross-cutting-modules).
 
 ## Boundaries
 

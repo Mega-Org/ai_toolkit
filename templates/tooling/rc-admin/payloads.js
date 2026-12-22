@@ -1,32 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Magdy Ebrahim
 import { readPubspecVersion } from './pubspec-version.js';
-import { assertReviewVersion } from './version-validate.js';
+import { assertTargetVersion } from './version-validate.js';
 
 /**
- * @typedef {{ is_enabled: boolean, review_version: string }} ReviewPayload
+ * @typedef {{ is_enabled: boolean, target_version: string }} ContentPolicyPayload
+ * @typedef {{ is_enabled: boolean, review_version: string }} LegacyContentPolicyPayload
  * @typedef {{ is_enabled: boolean, min_version: string, force_update: boolean }} UpdatePayload
  */
 
 /**
+ * Accepts `review_version` as a fallback so older clients can still push.
+ *
  * @param {unknown} payload
- * @returns {ReviewPayload}
+ * @returns {ContentPolicyPayload}
  */
-export function validateReviewPayload(payload) {
+export function validateContentPolicyPayload(payload) {
   if (!payload || typeof payload !== 'object') {
-    throw new Error('Review payload must be an object');
+    throw new Error('Content policy payload must be an object');
   }
-  const { is_enabled, review_version } = /** @type {Record<string, unknown>} */ (
-    payload
-  );
+  const { is_enabled, target_version, review_version } =
+    /** @type {Record<string, unknown>} */ (payload);
   if (typeof is_enabled !== 'boolean') {
     throw new Error('is_enabled must be a boolean');
   }
-  if (typeof review_version !== 'string' || !review_version.trim()) {
-    throw new Error('review_version must be a non-empty string');
+  const version = target_version ?? review_version;
+  if (typeof version !== 'string' || !version.trim()) {
+    throw new Error('target_version must be a non-empty string');
   }
-  const normalized = assertReviewVersion(review_version);
-  return { is_enabled, review_version: normalized };
+  return { is_enabled, target_version: assertTargetVersion(version) };
+}
+
+/**
+ * Shape read by builds that predate the rename (legacy RC keys).
+ *
+ * @param {ContentPolicyPayload} payload
+ * @returns {LegacyContentPolicyPayload}
+ */
+export function toLegacyPayload(payload) {
+  return {
+    is_enabled: payload.is_enabled,
+    review_version: payload.target_version,
+  };
 }
 
 /**
@@ -57,20 +72,20 @@ export function validateUpdatePayload(payload) {
 
 /**
  * @param {string} [version]
- * @returns {ReviewPayload}
+ * @returns {ContentPolicyPayload}
  */
-export function buildReviewOnPreset(version) {
+export function buildPolicyOnPreset(version) {
   return {
     is_enabled: true,
-    review_version: version ?? readPubspecVersion(),
+    target_version: assertTargetVersion(version ?? readPubspecVersion()),
   };
 }
 
-/** @returns {ReviewPayload} */
-export function buildReviewOffPreset() {
+/** @returns {ContentPolicyPayload} */
+export function buildPolicyOffPreset() {
   return {
     is_enabled: false,
-    review_version: '0.0.0',
+    target_version: '0.0.0',
   };
 }
 

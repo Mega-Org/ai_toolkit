@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Remote Config Admin — Store Review &amp; Updater</title>
+    <title>Remote Config Admin — Content Policy &amp; Updater</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -19,9 +19,9 @@
       <header class="header">
         <div class="header-copy">
           <p class="header-eyebrow">Firebase Remote Config</p>
-          <h1>Store Review &amp; Update Admin</h1>
+          <h1>Content Policy &amp; Update Admin</h1>
           <p class="header-tagline">
-            Control when the app hides UI during store review and when users are prompted to update.
+            Control which app version has restricted UI and when users are prompted to update.
           </p>
           <p class="subtitle" id="project-id">Project —</p>
         </div>
@@ -32,8 +32,8 @@
       </header>
 
       <nav class="tabs" role="tablist">
-        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="storeReview" id="tab-btn-review">
-          Store Review
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="contentPolicy" id="tab-btn-policy">
+          Content Policy
         </button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="storeUpdater" id="tab-btn-updater">
           Store Updater
@@ -62,40 +62,59 @@
             </div>
           </section>
 
-          <!-- Store Review -->
-          <section class="tab-panel active" role="tabpanel" id="panel-storeReview" aria-labelledby="tab-btn-review">
+          <!-- Content Policy -->
+          <section class="tab-panel active" role="tabpanel" id="panel-contentPolicy" aria-labelledby="tab-btn-policy">
             <div class="card form-card">
               <div class="card-head">
                 <h2>Configuration</h2>
-                <span class="badge" id="review-firebase-badge">—</span>
+                <span class="badge" id="policy-firebase-badge">—</span>
               </div>
               <p class="card-hint">Values loaded from Firebase for the selected keys. Edit below, then push or use a preset.</p>
-              <form id="form-review" class="form-grid">
+              <form id="form-policy" class="form-grid">
                 <div class="form-row switch-row">
                   <div class="switch-label">
                     <span class="field-name">is_enabled</span>
-                    <span class="field-hint">Turn review mode on or off for this version</span>
+                    <span class="field-hint">Restrict sensitive UI for the target version</span>
                   </div>
                   <label class="switch">
-                    <input type="checkbox" id="review-is-enabled" role="switch" />
+                    <input type="checkbox" id="policy-is-enabled" role="switch" />
                     <span class="switch-track" aria-hidden="true"></span>
                   </label>
                 </div>
-                <label class="field" id="review-version-field">
-                  <span class="field-name">review_version</span>
+                <label class="field" id="policy-version-field">
+                  <span class="field-name">target_version</span>
                   <span class="field-hint">Semver name only — must match <code>PackageInfo.version</code> (e.g. 1.0.0, not 1.0.0+42)</span>
                   <input
                     type="text"
-                    id="review-version"
+                    id="policy-version"
                     placeholder="1.0.0"
                     autocomplete="off"
                     spellcheck="false"
                     pattern="\d+\.\d+\.\d+"
-                    aria-describedby="review-version-error"
+                    aria-describedby="policy-version-error"
                   />
-                  <span class="field-error" id="review-version-error" role="alert" hidden></span>
+                  <span class="field-error" id="policy-version-error" role="alert" hidden></span>
                 </label>
+                <div class="form-row switch-row" data-legacy>
+                  <div class="switch-label">
+                    <span class="field-name">Also write legacy keys</span>
+                    <span class="field-hint">Mirror every publish to the pre-rename keys so older builds stay in sync. Turn off once they are purged.</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="policy-sync-legacy" role="switch" checked />
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </div>
               </form>
+            </div>
+
+            <div class="card legacy-card" data-legacy>
+              <div class="card-head">
+                <h2>Legacy keys</h2>
+                <span class="badge" id="policy-legacy-badge">—</span>
+              </div>
+              <p class="card-hint">Read-only. Pre-rename keys still read by older builds (<code>review_version</code> field).</p>
+              <pre id="policy-legacy-current" class="json-preview json-preview--muted">—</pre>
             </div>
 
             <section class="actions-section">
@@ -106,7 +125,7 @@
                   <h4>Reload from Firebase</h4>
                   <p>Fetch the latest Remote Config for the selected flavor and platform, then refill the form.</p>
                 </div>
-                <button type="button" class="btn secondary" id="review-load">Reload</button>
+                <button type="button" class="btn secondary" id="policy-load">Reload</button>
               </article>
 
               <article class="action-card">
@@ -114,25 +133,57 @@
                   <h4>Push custom values</h4>
                   <p>Publish the current form values to Firebase. Use when you need manual control over both fields.</p>
                 </div>
-                <button type="button" class="btn primary" id="review-push">Push</button>
+                <button type="button" class="btn primary" id="policy-push">Push</button>
               </article>
 
               <article class="action-card action-card--success">
                 <div class="action-body">
-                  <h4>Review ON</h4>
-                  <p>Enable review mode for store submission. Sets <code>is_enabled: true</code> and <code>review_version</code> to the pubspec version.</p>
-                  <pre class="action-example" id="review-on-example"></pre>
+                  <h4>Policy ON</h4>
+                  <p>Restrict the current build. Sets <code>is_enabled: true</code> and <code>target_version</code> to the pubspec version.</p>
+                  <pre class="action-example" id="policy-on-example"></pre>
                 </div>
-                <button type="button" class="btn success" id="review-on">Review ON</button>
+                <button type="button" class="btn success" id="policy-on">Policy ON</button>
               </article>
 
               <article class="action-card action-card--danger">
                 <div class="action-body">
-                  <h4>Review OFF</h4>
-                  <p>Disable review mode after store approval. Sets <code>is_enabled: false</code> and <code>review_version: "0.0.0"</code>.</p>
-                  <pre class="action-example">{"is_enabled":false,"review_version":"0.0.0"}</pre>
+                  <h4>Policy OFF</h4>
+                  <p>Lift the restriction. Sets <code>is_enabled: false</code> and <code>target_version: "0.0.0"</code>.</p>
+                  <pre class="action-example">{"is_enabled":false,"target_version":"0.0.0"}</pre>
                 </div>
-                <button type="button" class="btn danger" id="review-off">Review OFF</button>
+                <button type="button" class="btn danger" id="policy-off">Policy OFF</button>
+              </article>
+            </section>
+
+            <section class="actions-section">
+              <h3 class="section-title">Backup &amp; cleanup</h3>
+
+              <article class="action-card">
+                <div class="action-body">
+                  <h4>Download backup</h4>
+                  <p>Save the full Remote Config template as JSON before any destructive change.</p>
+                </div>
+                <button type="button" class="btn secondary" id="legacy-backup">Backup</button>
+              </article>
+
+              <article class="action-card action-card--danger purge-card" data-legacy>
+                <div class="action-body">
+                  <h4>Purge legacy keys</h4>
+                  <p>Delete the pre-rename keys and the old Console group. Only do this once no shipped build reads them. Preview first — nothing is deleted until you confirm.</p>
+                  <div id="purge-preview" class="purge-preview" hidden>
+                    <span class="preview-label">Will delete</span>
+                    <pre id="purge-diff" class="json-preview"></pre>
+                    <label class="field">
+                      <span class="field-name">Confirmation</span>
+                      <span class="field-hint">Type <code id="purge-token-hint"></code> to confirm</span>
+                      <input type="text" id="purge-token" autocomplete="off" spellcheck="false" />
+                    </label>
+                  </div>
+                </div>
+                <div class="purge-buttons">
+                  <button type="button" class="btn secondary" id="purge-preview-btn">Preview</button>
+                  <button type="button" class="btn danger" id="purge-confirm-btn" data-locked="true" disabled>Delete</button>
+                </div>
               </article>
             </section>
           </section>
@@ -237,7 +288,7 @@
             <div class="preview-block preview-block--groups">
               <span class="preview-label">Firebase Console layout</span>
               <p class="preview-hint preview-hint--compact">
-                Keys are filed under <strong>Store Review</strong> and <strong>Store Updater</strong> folders automatically on every push.
+                Keys are filed under <strong>Content Policy</strong> and <strong>Store Updater</strong> folders automatically on every push.
               </p>
             </div>
           </div>

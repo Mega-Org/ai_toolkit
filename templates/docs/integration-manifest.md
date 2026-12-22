@@ -24,7 +24,7 @@ Copy to **`ai_docs/integrations/remote-config-store-ops.md`** in each app repo. 
 | Field | Value |
 |-------|--------|
 | Project ID | `{{FIREBASE_PROJECT_ID}}` |
-| Parameter groups | Store Review, Store Updater |
+| Parameter groups | Content Policy, Store Updater |
 
 ## Bootstrap
 
@@ -34,13 +34,19 @@ Copy to **`ai_docs/integrations/remote-config-store-ops.md`** in each app repo. 
 | App shell(s) | e.g. `lib/apps/_user_app.dart` |
 | Shared bootstrap | e.g. `lib/config/initialize_app_config.dart` |
 | `UpdateViewModel.init()` | Called from shared bootstrap after Firebase init |
-| `StoreReviewManager` | `BlocProvider` in root app / each flavor shell |
+| `ContentPolicyManager` | `BlocProvider` in root app / each flavor shell |
 
-## RC keys — Store Review
+## RC keys — Content Policy
 
 | Flavor | Android | iOS |
 |--------|---------|-----|
-| _(fill)_ | | |
+| _(fill — e.g. `content_policy_config_android`)_ | | |
+
+## Legacy RC keys (only while renaming)
+
+| Flavor | Android | iOS | Remove after |
+|--------|---------|-----|--------------|
+| _(none)_ | | | |
 
 ## RC keys — Store Updater
 
@@ -52,7 +58,7 @@ Copy to **`ai_docs/integrations/remote-config-store-ops.md`** in each app repo. 
 
 | Module | Path |
 |--------|------|
-| Store review | `lib/src/_store_review/` |
+| Content policy | `lib/src/_content_policy/` |
 | Store updater | `lib/src/_store_updater/` |
 
 ## Tooling
@@ -64,13 +70,13 @@ Copy to **`ai_docs/integrations/remote-config-store-ops.md`** in each app repo. 
 
 ## Wiring notes
 
-- _(App-specific: which UI is wrapped in StoreReviewBuilder, debug skips, store URLs, etc.)_
+- _(App-specific: which UI is wrapped in ContentPolicyGate / ContentPolicyRouteGuard, debug skips, store URLs, etc.)_
 
 ## Verification
 
 - [ ] `dart analyze` clean
 - [ ] RC admin loads all keys
-- [ ] Review ON/OFF on one build (per flavor if multi_flavor)
+- [ ] Policy ON/OFF on one build (per flavor if multi_flavor)
 - [ ] Force-update dialog when below min_version
 ```
 
