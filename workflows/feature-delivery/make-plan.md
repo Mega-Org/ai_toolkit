@@ -6,9 +6,11 @@ Checklist. Guide: [`../../docs/workflows/make-plan-guide.md`](../../docs/workflo
 
 ## Args
 
-`<feature|plan-path> [phase|next] [+tag -tag] [--load=a,b] [--full] [--commit]`
+`<feature|plan-path> [phase|next] [+tag -tag] [--load=a,b] [--full] [--design-only] [--commit]`
 
 `phase` / `next` unused. Tags optional when sequencing phases.
+
+`--design-only`: no contract yet. Also load [`design-only.md`](design-only.md) and the `design-only` LOADMAP card (read the rest of that leaf). Writes a labeled `### Proposed API (design-only)` block instead of endpoints; paths stay `TBD(backend)`.
 
 ## Load (once each; skip missing; no indexes)
 
@@ -21,7 +23,7 @@ Checklist. Guide: [`../../docs/workflows/make-plan-guide.md`](../../docs/workflo
    - `ai_docs/architecture.md`, `ai_docs/conventions.md` when present
 3. Existing `ai_specs/features/<feature>/README.md` if any.
 
-Writes only under `ai_specs/features/<feature>/`. Do not invent endpoints. Missing contract → suggest `/backend-contract request <feature> [topic]`.
+Writes only under `ai_specs/features/<feature>/`. Do not invent endpoints. Missing contract → suggest `/backend-contract request <feature> [topic]`, or rerun with `--design-only` to plan on proposed shapes (never invent paths, formulas or copy).
 
 ## Ask gate
 
@@ -33,6 +35,7 @@ Blockers from **loaded** files: missing info, BRD/design/API conflict, assumed/b
    Mode B: write/update README (`## Contract` first, 6 KB) then `plan.md`.
 2. Every phase: `Load`, `Inputs`, `Touches`, `Effort` (`light|standard|deep`), `Verification` (analyzer + manual). **No Tests field.**
 3. **Coverage:** every requirement, endpoint, and screen maps to a phase. Leftovers = blocker or TBD.
+   `--design-only`: every proposed field has a Figma/BRD source; add a final **Contract swap** phase (design-only exit steps).
 4. Alignment = links only. Add `history.md` from template if missing. Create `memory.md` from [`feature-memory.md`](../../templates/specs/feature-memory.md) when missing (empty sections only, ≤ 3 KB). If it already exists, leave it — do not append and do not refill rows.
 5. New feature: update `ai_specs/INDEX.md` matrix row.
 6. Worklog append if `ai_worklog/` exists.

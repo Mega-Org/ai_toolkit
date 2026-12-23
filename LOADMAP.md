@@ -30,12 +30,13 @@ Resolve `+tag` / `-tag` / plan `Load:` to **leaf files**. Read each leaf’s **`
 | `theme` | `rules/core/theme.md` |
 | `codegen` | `rules/tooling/build-runner.md` |
 | `flavors` | `setup/flavors.md` |
+| `design-only` | `patterns/data/design-only-api-shapes.md` |
 | `app-memory` | `ai_docs/memory.md` (app repo, not under `ai_toolkit/`) |
 
 ## Notes
 
 - **`app-memory`:** read app-repo `ai_docs/memory.md` in full (≤ 4 KB). It has no Agent card. Shared components and cross-feature gotchas only. Replace the matching row; do not append a duplicate. Verify commands stay in `ai_docs/conventions.md`. Skip the tag only when the file is missing.
 - **Shared files:** `enums-l10n.md` is on both `l10n` and `enums` — read its card once.
-- Unique tagged leaves today: **25** toolkit files with Agent cards, plus the app-repo `app-memory` path (no card). Cards exist only on those 25 files, not on indexes, templates, or untagged leaves.
-- Tag intent: `ui` wrappers + page/`BlocProvider`; `figma` RTL/direction; `l10n` ARB + enum labels; `state` Cubit/`Async`; `data` feature `data/` + Dio + inline datasources; `domain` `IUseCase`/params; `di` GetIt; `nav` `AppRouter`; `pagination` list controller; `stepped` wizard route; `observer` presentation hubs; `parts` `part of`; `enums` wire + labels; `theme` `ThemeManager`; `codegen` build_runner generate command and committed outputs; `flavors` product flavors; `app-memory` shared component registry and cross-feature gotchas (`ai_docs/memory.md`, 4 KB, replace not append).
+- Unique tagged leaves today: **26** toolkit files with Agent cards, plus the app-repo `app-memory` path (no card). Cards exist only on those 26 files, not on indexes, templates, or untagged leaves.
+- Tag intent: `ui` wrappers + page/`BlocProvider`; `figma` RTL/direction; `l10n` ARB + enum labels; `state` Cubit/`Async`; `data` feature `data/` + Dio + inline datasources; `domain` `IUseCase`/params; `di` GetIt; `nav` `AppRouter`; `pagination` list controller; `stepped` wizard route; `observer` presentation hubs; `parts` `part of`; `enums` wire + labels; `theme` `ThemeManager`; `codegen` build_runner generate command and committed outputs; `flavors` product flavors; `design-only` proposed API shapes before a contract (chips, hub, calendar, media, dates, catalogs); `app-memory` shared component registry and cross-feature gotchas (`ai_docs/memory.md`, 4 KB, replace not append).
 - Example: `implement-phase … +pagination +state` → pagination pattern card + the three `state` cards. Do not also open `INDEX.md`.

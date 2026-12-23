@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-_No unreleased changes yet._
+### Added
+
+- **Design-only delivery.** For features with Figma + BRD but no backend contract. Workflow [`workflows/feature-delivery/design-only.md`](workflows/feature-delivery/design-only.md), guide [`docs/workflows/design-only-guide.md`](docs/workflows/design-only-guide.md), and pattern [`patterns/data/design-only-api-shapes.md`](patterns/data/design-only-api-shapes.md) (new LOADMAP tag `design-only`). The pattern covers hub payloads, backend chips with `is_all`, paged list + detail, URL-only media, ISO dates and weekday keys, calendar range + day, form catalogs, CMS contact, counts and feature flags.
+- `make-plan --design-only` writes a labeled `### Proposed API (design-only)` block (paths `TBD(backend)`) plus a final contract-swap phase. `implement-phase` builds fixtures from that JSON. The spec template has the optional block.
+- `/backend-contract` is wired for design-only features: `request` loads `### Proposed API` as the request body (TBD(backend) → `Q` rows), `check` diffs the reply against it, `apply` replaces it with the agreed Contract and points the Contract swap phase at the reply IDs.
+- `feature-data-layer.md` adds the **Design-only fake** option: a private `_useFake` on the remote `*Impl` with an inline branch, `&& kDebugMode`, and fixtures from the README. It sits next to the existing env option; each app picks one.
 
 ## [2.2.0] - 2026-11-08
 

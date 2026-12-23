@@ -11,6 +11,7 @@ Writes the **build** layer: `ai_specs/features/<feature>/` (`README.md` + `plan.
 | File | Topic |
 |------|--------|
 | [`make-plan.md`](make-plan.md) | Specs only; Load/Inputs/Touches/Effort per phase; coverage check |
+| [`design-only.md`](design-only.md) | No contract yet: proposed API in README, fake datasource, contract-swap exit |
 | [`implement-phase.md`](implement-phase.md) | One phase; Agent mode; LOADMAP + Inputs; skip tests |
 | [`verify-and-pr.md`](verify-and-pr.md) | After phases `done`; surface open TBDs |
 

@@ -22,6 +22,8 @@ Checklist. Guide: [`../../docs/workflows/implement-phase-guide.md`](../../docs/w
 6. Phase `Inputs` only. For `contracts/.../reply.md#ID`, read that ID — not the whole reply.
 7. `design/screens/<slug>.md` before any Figma MCP. Figma **per node** in Inputs.
 
+Design-only feature (README has `### Proposed API (design-only)`): add `+design-only +data`; fixtures = that JSON verbatim; fake per [`design-only.md`](design-only.md). UI phases end with a Figma review of touched screens.
+
 Do not load spec indexes, BRD/design/API indexes, or untagged leaves. **Skip Tests / test steps** in old plans unless the user asked.
 
 No `plan.md` → tell the user to run `/feature-make-plan <feature>`.

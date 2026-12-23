@@ -19,8 +19,10 @@ Implements: ai_toolkit/workflows/feature-delivery/make-plan.md
 ## Args
 
 ```text
-<feature|plan-path> [phase|next] [+tag -tag] [--load=a,b] [--full] [--commit]
+<feature|plan-path> [phase|next] [+tag -tag] [--load=a,b] [--full] [--design-only] [--commit]
 ```
+
+`--design-only`: feature has Figma + BRD but no contract. Also load `ai_toolkit/workflows/feature-delivery/design-only.md` and `ai_toolkit/patterns/data/design-only-api-shapes.md`; write `### Proposed API (design-only)` (paths `TBD(backend)`) and a final contract-swap phase.
 
 `phase` / `next` unused. **Commit:** false unless `--commit` (then ask). `--no-commits` = default.
 
@@ -35,7 +37,7 @@ Implements: ai_toolkit/workflows/feature-delivery/make-plan.md
 7. `ai_docs/architecture.md`, `ai_docs/conventions.md` when present
 8. Existing feature `README.md`
 
-Every phase gets `Load`, `Inputs`, `Touches`, `Effort`. Coverage: every requirement, endpoint, and screen maps to a phase. Missing contract → `/backend-contract request <feature> [topic]` — do not invent. Create `memory.md` from `ai_toolkit/templates/specs/feature-memory.md` when missing (empty sections, ≤ 3 KB). If it exists, leave it — do not append.
+Every phase gets `Load`, `Inputs`, `Touches`, `Effort`. Coverage: every requirement, endpoint, and screen maps to a phase. Missing contract → `/backend-contract request <feature> [topic]` or `--design-only` — never invent paths, formulas or copy. Create `memory.md` from `ai_toolkit/templates/specs/feature-memory.md` when missing (empty sections, ≤ 3 KB). If it exists, leave it — do not append.
 
 End with exact:
 

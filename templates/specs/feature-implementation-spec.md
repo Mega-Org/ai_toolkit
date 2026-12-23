@@ -24,6 +24,23 @@ Agreed facts for implementation. Prefer contract replies over collection snapsho
 - **l10n:** ARB section name (`@-SECTION-<name>-`)
 - **Contracts:** `ai_specs/api/contracts/INDEX.md` — register rows for this slug (request / reply / gaps)
 
+### Proposed API (design-only)
+
+<!-- Only when planned with make-plan --design-only. Delete this block when the contract lands. -->
+
+> Design-derived, **not a contract**. Paths `TBD(backend)`. Fake: private `_useFake` on the remote `*Impl`.
+
+| Operation | Read/Write | Paged | Source (Figma node / BRD) |
+|-----------|------------|-------|---------------------------|
+| `GetXxx` | read | no | `node-id` |
+
+```json
+{ "inner_data": "Figma sample values" }
+```
+
+- Empty/error: `key` + code → screen behavior
+- Missing design frames: `TBD(design): …`
+
 ## Requirements
 
 - User-facing goals:

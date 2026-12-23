@@ -51,6 +51,7 @@ Feature delivery and bugfix resolve toolkit leaves via [`LOADMAP.md`](LOADMAP.md
 | Understand the whole flow (sources → build) | [`workflows/full-pipeline.md`](workflows/full-pipeline.md) — new-user end-to-end map (BRD → Figma → screen data → API → build) |
 | Start or resume a session | [`workflows/session/bootstrap-session.md`](workflows/session/bootstrap-session.md) |
 | Plan a feature from a spec | [`workflows/feature-delivery/make-plan.md`](workflows/feature-delivery/make-plan.md) — skill `/feature-make-plan`; specs only; creates empty `memory.md` when missing; args `<feature\|plan-path> [phase\|next] [+tag -tag] [--load=a,b] [--full] [--commit]`; coverage check; missing contract → `/backend-contract request` |
+| Plan a feature with **no backend contract yet** (Figma + BRD only) | [`workflows/feature-delivery/design-only.md`](workflows/feature-delivery/design-only.md) — `/feature-make-plan <feature> --design-only`; proposed JSON + fake datasource; exit via `/backend-contract`; guide [`docs/workflows/design-only-guide.md`](docs/workflows/design-only-guide.md) |
 | Implement one phase | [`workflows/feature-delivery/implement-phase.md`](workflows/feature-delivery/implement-phase.md) — skill `/feature-implement-phase`; **Agent mode only** (never a Cursor plan); same args; LOADMAP + phase Inputs; replaces `memory.md` rows at handoff; skip test steps |
 | Backend contract (request / check / apply / intake) | [`workflows/api-analysis/backend-contract.md`](workflows/api-analysis/backend-contract.md) — skill `/backend-contract`; args `request <feature> [topic]`, `check <contract-folder>`, `apply <contract-folder>`, `intake <file>`; register `ai_specs/api/contracts/INDEX.md`; `apply` replaces the feature memory contract row. **Commit:** false (default). |
 | Verify work or draft a PR | [`workflows/feature-delivery/verify-and-pr.md`](workflows/feature-delivery/verify-and-pr.md) — after phases `done` (or scoped review); lists open TBDs; **Commit:** false (default); `--commit` asks first |
@@ -128,6 +129,7 @@ Pattern subfolders (state, data, DI, platform, etc.): [`patterns/_index.md`](pat
 | Manual `fromJson` (int / String / double) | [`patterns/data/manual-json-fromjson-primitives.md`](patterns/data/manual-json-fromjson-primitives.md) |
 | Dio repositories | [`patterns/data/dio-and-repositories.md`](patterns/data/dio-and-repositories.md) |
 | Either and failures | [`patterns/data/either-and-failures.md`](patterns/data/either-and-failures.md) |
+| Proposed API shapes from a design (chips, hub, calendar, media, dates, catalogs) | [`patterns/data/design-only-api-shapes.md`](patterns/data/design-only-api-shapes.md) |
 | Feature `data/` folder (`api/`, `datasources/`, `models/`, `repository/`) | [`patterns/data/feature-data-layer.md`](patterns/data/feature-data-layer.md) |
 | get_it and injectable | [`patterns/di/injectable-get-it.md`](patterns/di/injectable-get-it.md) |
 | Responsive Flutter layout | [`patterns/flutter/responsive-and-layout.md`](patterns/flutter/responsive-and-layout.md) |

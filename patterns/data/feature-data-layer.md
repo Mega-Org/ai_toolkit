@@ -16,9 +16,11 @@
 - Duplicate HTTP paths in cubits/pages; one `api/` surface per feature.
 - Let the repository own raw path strings.
 - Extract single-use `_unwrap*` / `_paginatedPayload` helpers.
+- Branch on fake in repository, use case or cubit (fake lives only in the remote `*Impl`).
 
 ### When to load the rest
 - Local datasource split or the observer/DI reminder bullets.
+- Feature has no contract yet (design-only) → read **Design-only fake** below.
 
 ### Related (cards first)
 - `rules/flutter/remote-data-sources.md`, `rules/core/network.md`; `+observer` if fan-out after success.
@@ -61,7 +63,29 @@ For each datasource module, prefer:
 
 This matches core patterns (e.g. `SecureStorageDataSource` / `SecureStorageDataSourceImpl`) and keeps swap-friendly stubs or real HTTP implementations next to the contract. Regenerate DI after adding or renaming `@injectable` bindings.
 
-**Exception — fake vs real remotes:** When a feature needs a debug fake until a contract exists, keep abstract + HTTP `*Impl` in the usual file with `env: [ApiSource.realValue]`, add a sibling `*_fake_remote_data_source.dart` with `env: [ApiSource.fakeValue]` and `FakeApi.run`, and leave the repository `@Injectable(as: Repo)` with **no env** and **no fake branches**. If there is no fake yet, omit `env` on the real impl so it registers in both. See `lib/core/network/fake_api.dart`.
+**Exception — fake vs real remotes (env option):** When a feature needs a debug fake until a contract exists and the app already wires injectable environments, keep abstract + HTTP `*Impl` in the usual file with `env: [ApiSource.realValue]`, add a sibling `*_fake_remote_data_source.dart` with `env: [ApiSource.fakeValue]` and `FakeApi.run`, and leave the repository `@Injectable(as: Repo)` with **no env** and **no fake branches**. If there is no fake yet, omit `env` on the real impl so it registers in both. See `lib/core/network/fake_api.dart`.
+
+**Design-only fake (private flag option):** For features planned with `make-plan --design-only` (no contract, no injectable env). Pick **one** option per app and record it in `ai_docs/conventions.md`.
+
+- Same file, same `*Impl`: `static const bool _useFake = true; // flip when this feature's contract is live`.
+- Each public method starts with an **inline** branch, then the usual inline `DioHelper` call:
+
+```dart
+@override
+Future<HomeHubEntity> getHomeHub() async {
+  if (_useFake && kDebugMode) {
+    return FakeApi.run(() => ApiHomeHubModel.fromJson(_homeHubFixture));
+  }
+  final response = await DioHelper.get(HomeApiPaths.hub);
+  return ApiHomeHubModel.fromJson(response.data['data']);
+}
+```
+
+- Fixtures are private `const Map<String, dynamic>` at the bottom of the file (or `<feature>_fixtures.dart` next to it when large), copied from the README *Proposed API* JSON. Writes: `FakeApi.run(() {})` then success/echo.
+- No `_getFake()` / `_getHttp()` split: that would be a single-use helper (see remote-data-sources rule).
+- `lib/core/network/fake_api.dart` holds the delay helper only (`FakeApi.run`). No global flag, no env.
+- `&& kDebugMode` keeps release builds on HTTP; drop it per app only if QA builds must show fakes.
+- Exit: set `_useFake = false`, verify HTTP, delete the fixture.
 
 ### Formal parameters: `final` where applicable
 
