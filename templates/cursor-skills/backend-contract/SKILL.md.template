@@ -18,7 +18,9 @@ Implements: ai_toolkit/workflows/api-analysis/backend-contract.md
 ## Args
 
 ```text
-request <feature> [topic] [+figma] [--commit]
+request <feature> [topic] [+figma] [--surface <s>] [--postman] [--commit]
+request screen <slug> [--surface <s>] [--postman] [--commit]
+request app [--surface <s>|all] [--postman] [--commit]
 check <contract-folder> [--commit]
 apply <contract-folder> [--commit]
 intake <file> [--commit]
@@ -31,7 +33,7 @@ Phrases: `/backend-contract request …`, check a reply, apply contract, intake 
 ## Load (once; no toolkit INDEX.md)
 
 1. `ai_toolkit/workflows/api-analysis/backend-contract.md`
-2. Matching template under `ai_toolkit/templates/api/` (`backend-request.md` / `backend-reply.md` / `backend-gaps.md` / `contracts-index.md`)
+2. Matching template under `ai_toolkit/templates/api/` (`backend-request.md` / `backend-reply.md` / `backend-gaps.md` / `contracts-index.md`; `system-pack.md` for `request app` or `--postman`)
 3. `ai_specs/api/contracts/INDEX.md` when present
 4. Mode load list in the workflow (request: README logic/UI + design, plus `### Proposed API (design-only)` for design-only features — that JSON is the request body; check: IDs + matrix only, plus the Proposed API block to diff for design-only; apply: Contract + Inputs + gaps + feature `memory.md` contract section, replacing Proposed API with the agreed contract; intake: headings/paths + feature map)
 
@@ -39,7 +41,8 @@ Lite bootstrap. Read-once. Broad search → `explore` subagent. Request ≤ 25 K
 
 ## Modes
 
-- **request** — folder + `request.md` (verbatim reply rules, Arabic ملخص, L + D tables, all IDs). Register `draft`. Ask only scope and open questions.
+- **request app** — whole-system handoff pack in `ai_specs/handoff/` (plan first, wait for approval; template `system-pack.md`, builder `ai_toolkit/bin/contract-pack`). `request screen <slug>` narrows to one screen; `--postman` adds collection + environment.
+- **request** — folder + `request.md` (verbatim reply rules, backend summary, L + D tables, all IDs; written in the project's base language, default English). Register `draft`. Ask only scope and open questions.
 - **check** — missing IDs and incomplete `Different` → `gaps-N.md`. No apply if incomplete.
 - **apply** — README Contract, plan Inputs, append-only `gaps.md`, register `agreed`, replace the contract row in feature `memory.md` (≤ 3 KB; create from the template if missing).
 - **intake** — one-line header, register row, README links; reply → check. Never rename/move/rewrite the file body.

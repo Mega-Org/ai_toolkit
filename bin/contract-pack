@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Build a backend handoff pack (Markdown + Postman v2.1) from JSON sources.
+
+Usage:
+  contract-pack <source-dir> <out-dir> [--surface S] [--feature F] [--screen X] [--check]
+
+<source-dir>/shared.json holds the project config; <source-dir>/<surface>/<feature>.json
+holds one feature. Format: templates/api/system-pack.md.
+A filtered build (--surface/--feature/--screen) writes only feature files and Postman.
+"""
+import argparse
+import json
+import re
+import sys
+import uuid
+from pathlib import Path
+
+LABELS = {
+    "app": "App", "reliability": "Reliability", "generated": "Generated file. Do not edit.",
+    "requirements": "Requirements", "rules": "Rules", "screens": "Screens", "screen": "Screen",
+    "design": "Design", "purpose": "Purpose", "states": "States", "actions": "Actions",
+    "services": "Services", "service": "Service", "path": "Path", "file": "File",
+    "access": "Access", "headers": "Headers", "covers": "Covers", "field": "Field",
+    "in": "In", "type": "Type", "required": "Required", "note": "Note", "yes": "yes", "no": "no",
+    "request": "Request", "shared_errors": "Shared errors (JSON in Postman)",
+    "questions": "Open questions", "blocking": "Blocking decisions", "question": "Question",
+    "owner": "Owner", "blocks": "Blocks", "decision": "Decision", "endpoints": "Endpoints",
+    "none": "none", "files": "files",
+}
+DEFAULTS = {
+    "project": {"name": "Project", "file_prefix": "api", "description": "", "language": "en"},
+    "surfaces": [{"key": "general", "title": "General"}],
+    "auth": {"none": {"label": "Public"}},
+    "headers": [{"key": "Accept", "value": "application/json"}],
+    "envelope": {"code": "$code", "message": "$msg", "data": "$data", "errors": "$errors"},
+    "pagination": {"total": "$count", "per_page": "$per_page", "current_page": 1, "total_pages": 1},
+    "page_query": {"page": 1, "per_page": 20},
+    "success_message": "OK",
+    "success_key": "success",
+    "error_key": "fail",
+    "base_url": "http://localhost:8000/api",
+    "environment": {},
+    "errors": {},
+    "not_found_error": None,
+    "validation_status": 422,
+    "design_url": "",
+    "labels": {},
+}
+STATUS = {200: "OK", 201: "Created", 203: "Non-Authoritative Information", 400: "Bad Request",
+          401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict",
+          422: "Unprocessable Entity", 423: "Locked", 429: "Too Many Requests", 500: "Server Error"}
+
+CFG, L = {}, {}
+
+
+def dumps(obj):
+    return json.dumps(obj, ensure_ascii=False, indent=2)
+
+
+def fill(template, values):
+    if isinstance(template, dict):
+        return {k: fill(v, values) for k, v in template.items()}
+    if isinstance(template, list):
+        return [fill(v, values) for v in template]
+    if isinstance(template, str) and template in values:
+        return values[template]
+    return template
+
+
+def envelope(code, msg=None, data=None, key=None, errors=None):
+    return fill(CFG["envelope"], {
+        "$code": code, "$msg": msg or CFG["success_message"], "$data": data,
+        "$key": key or CFG["success_key" if code < 400 else "error_key"],
+        "$error": code >= 400, "$errors": errors or []})
+
+
+def path_vars(path):
+    return re.findall(r"\{\{(\w+)\}\}", path)
+
+
+def auth_of(ep):
+    name = ep.get("auth", "none")
+    if name not in CFG["auth"]:
+        sys.exit("unknown auth '%s' on %s (add it to shared.json)" % (name, ep["name"]))
+    return CFG["auth"][name]
+
+
+def paged(ep):
+    return "list" in ep and ep["list"].get("paginated", True)
+
+
+def query_of(ep):
+    q = dict(ep.get("query", {}))
+    if paged(ep):
+        for k, v in CFG["page_query"].items():
+            q.setdefault(k, v)
+    return q
+
+
+def success_examples(ep):
+    out = []
+    if "list" in ep:
+        spec = ep["list"]
+        key, extra = spec.get("list_key", "data"), spec.get("extra", {})
+        for name, items in (("200 Success", spec["items"]), ("200 Success — Empty", [])):
+            data = items
+            if paged(ep):
+                page = fill(CFG["pagination"], {"$count": len(items), "$per_page": 20})
+                data = dict(extra, pagination=page, **{key: items})
+            out.append((name, 200, envelope(200, ep.get("msg"), data)))
+    elif "ok" in ep or not ep.get("more"):
+        out.append(("200 Success", 200, envelope(200, ep.get("msg"), ep.get("ok"))))
+        if ep.get("empty"):
+            out.append(("200 Success — Empty", 200, envelope(200, ep.get("msg"), ep.get("empty_data"))))
+    for m in ep.get("more", []):
+        code = m.get("code", 200)
+        out.append((m["name"], code, envelope(code, m.get("msg"), m.get("data"), m.get("key"))))
+    return out
+
+
+def shared_error(i):
+    if i not in CFG["errors"]:
+        sys.exit("unknown shared error '%s'" % i)
+    e = CFG["errors"][i]
+    return (e["name"], e["code"], envelope(e["code"], e["msg"], e.get("data"), e.get("key")))
+
+
+def shared_error_ids(ep):
+    auth = auth_of(ep)
+    ids = list(auth.get("errors", []))
+    if ep.get("gate", True):
+        ids += auth.get("gate_errors", [])
+    if path_vars(ep["path"]):
+        ids += auth.get("id_errors", [])
+        if CFG["not_found_error"]:
+            ids.append(CFG["not_found_error"])
+    ids += [e for e in ep.get("errors", []) if isinstance(e, str)]
+    return [i for i in dict.fromkeys(ids) if i not in ep.get("no_errors", [])]
+
+
+def custom_errors(ep):
+    out = []
+    if ep.get("validation"):
+        code = CFG["validation_status"]
+        fields = {k: [v] for k, v in ep["validation"].items()}
+        first = next(iter(ep["validation"].values()))
+        out.append(("%d Validation" % code, code, envelope(code, first, None, None, fields)))
+    for e in ep.get("errors", []):
+        if isinstance(e, dict):
+            out.append((e["name"], e["code"], envelope(e["code"], e["msg"], e.get("data"), e.get("key"))))
+    return out
+
+
+def headers(ep):
+    out = [dict(h) for h in CFG["headers"]]
+    token = auth_of(ep).get("token_var")
+    if token:
+        h = {"key": "Authorization", "value": "Bearer {{%s}}" % token}
+        if auth_of(ep).get("optional"):
+            h["disabled"] = True
+        out.append(h)
+    return out
+
+
+def request_obj(ep):
+    path, query = ep["path"], query_of(ep)
+    raw = "{{base_url}}/" + path
+    if query:
+        raw += "?" + "&".join("%s=%s" % kv for kv in query.items())
+    url = {"raw": raw, "host": ["{{base_url}}"], "path": path.split("/")}
+    if query:
+        url["query"] = [{"key": k, "value": str(v)} for k, v in query.items()]
+    req = {"method": ep["method"], "header": headers(ep), "url": url,
+           "description": "\n\n".join(filter(None, [
+               ep.get("title"), ep.get("description"),
+               "%s: %s" % (L["covers"], ", ".join(ep["covers"])) if ep.get("covers") else ""]))}
+    if ep.get("body_mode") == "formdata":
+        rows = [{"key": k, "type": "file", "src": []} if k in ep.get("files", []) else
+                {"key": k, "type": "text", "value": v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}
+                for k, v in ep.get("body", {}).items()]
+        req["body"] = {"mode": "formdata", "formdata": rows}
+    elif "body" in ep:
+        req["header"].append({"key": "Content-Type", "value": "application/json"})
+        req["body"] = {"mode": "raw", "raw": dumps(ep["body"]), "options": {"raw": {"language": "json"}}}
+    return req
+
+
+def test_script(ep):
+    keys = json.dumps(list(CFG["envelope"]))
+    lines = ["pm.test('Response has the standard envelope', function () {",
+             "  const j = pm.response.json();",
+             "  %s.forEach(k => pm.expect(j).to.have.property(k));" % keys,
+             "});"]
+    if ep.get("save"):
+        lines += ["if (pm.response.code < 300) {", "  const body = pm.response.json();"]
+        for var, dotted in ep["save"].items():
+            expr = "body" + "".join("?.[%s]" % (p if p.isdigit() else json.dumps(p)) for p in dotted.split("."))
+            lines.append("  if (%s != null) pm.environment.set(%s, %s);" % (expr, json.dumps(var), expr))
+        lines.append("}")
+    return lines
+
+
+def postman_item(ep):
+    req = request_obj(ep)
+    examples = success_examples(ep) + custom_errors(ep) + [shared_error(i) for i in shared_error_ids(ep)]
+    return {"name": " — ".join(filter(None, [ep["name"], ep.get("title")])), "request": req,
+            "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": test_script(ep)}}],
+            "response": [{"name": n, "originalRequest": req, "code": c, "status": STATUS.get(c, "OK"),
+                          "_postman_previewlanguage": "json",
+                          "header": [{"key": "Content-Type", "value": "application/json"}],
+                          "body": dumps(b)} for n, c, b in examples]}
+
+
+def cell(v):
+    return str(v).replace("|", "\\|").replace("\n", " ")
+
+
+def table(head, rows):
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + \
+           ["| " + " | ".join(cell(c) for c in r) + " |" for r in rows]
+
+
+def block(obj):
+    return ["```json", dumps(obj), "```", ""]
+
+
+def as_text(v):
+    return ", ".join(v) if isinstance(v, list) else (v or "")
+
+
+def design_links(nodes):
+    url = CFG["design_url"]
+    if not url:
+        return nodes or "—"
+    return ", ".join("[%s](%s)" % (n, url.replace("{node}", n.replace(":", "-")))
+                     for n in nodes.split()) or "—"
+
+
+def endpoint_md(ep):
+    out = ["### " + " — ".join(filter(None, [ep["name"], ep.get("title")])), "",
+           "`%s /%s`" % (ep["method"], ep["path"]), ""]
+    if ep.get("description"):
+        out += [ep["description"], ""]
+    out += ["- **%s:** %s" % (L["access"], auth_of(ep)["label"]),
+            "- **%s:** %s" % (L["headers"], " · ".join("`%s`" % h["key"] for h in headers(ep)))]
+    if ep.get("covers"):
+        out.append("- **%s:** %s" % (L["covers"], ", ".join(ep["covers"])))
+    if ep.get("body_mode") == "formdata":
+        out.append("- `multipart/form-data` (%s: %s)" % (L["files"], ", ".join(ep.get("files", [])) or L["none"]))
+    out.append("")
+    if ep.get("params"):
+        out += table([L[k] for k in ("field", "in", "type", "required", "note")],
+                     [(p["name"], p.get("in", "body"), p.get("type", "string"),
+                       L["yes" if p.get("required") else "no"], p.get("note", "")) for p in ep["params"]]) + [""]
+    query = query_of(ep)
+    if query:
+        out += ["**Query:** `?%s`" % "&".join("%s=%s" % kv for kv in query.items()), ""]
+    if "body" in ep:
+        out += ["**%s**" % L["request"], ""] + block(ep["body"])
+    for name, _, body in success_examples(ep) + custom_errors(ep):
+        out += ["**%s**" % name, ""] + block(body)
+    shared = shared_error_ids(ep)
+    if shared:
+        out += ["**%s:** %s" % (L["shared_errors"], ", ".join("`%s`" % shared_error(i)[0] for i in shared)), ""]
+    return out
+
+
+def feature_md(f, surface_title):
+    out = ["# " + f["title"], "",
+           "> %s: **%s** · %s: `%s`" % (L["app"], surface_title, L["reliability"], f.get("reliability", "proposed")),
+           "> " + L["generated"], ""]
+    if f.get("summary"):
+        out += [f["summary"], ""]
+    if f.get("requirements"):
+        out += ["## " + L["requirements"], ""] + table(["ID", L["requirements"]],
+                    [(r["id"], r["text"]) for r in f["requirements"]]) + [""]
+    if f.get("rules"):
+        out += ["## " + L["rules"], ""] + ["- " + r for r in f["rules"]] + [""]
+    if f.get("screens"):
+        out += ["## " + L["screens"], ""] + table(
+            [L[k] for k in ("screen", "design", "purpose", "states", "actions")],
+            [(s["slug"], design_links(s.get("node", "")), s.get("purpose", ""),
+              as_text(s.get("states")), as_text(s.get("actions"))) for s in f["screens"]]) + [""]
+    if f.get("notes"):
+        out += [f["notes"] if isinstance(f["notes"], str) else "\n".join(f["notes"]), ""]
+    if f.get("endpoints"):
+        out += ["## " + L["services"], ""] + table([L["service"], L["path"]],
+                    [(e["name"], "`%s /%s`" % (e["method"], e["path"])) for e in f["endpoints"]]) + [""]
+        for ep in f["endpoints"]:
+            out += endpoint_md(ep)
+    if f.get("questions"):
+        out += ["## " + L["questions"], ""] + table(["ID", L["question"], L["owner"]],
+                    [(q["id"], q["ask"], q.get("owner", "backend")) for q in f["questions"]]) + [""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def load(src, keys, args):
+    feats = []
+    for surface in keys:
+        for p in sorted((src / surface).glob("*.json")):
+            f = json.loads(p.read_text(encoding="utf-8"))
+            f["surface"] = surface
+            f.setdefault("slug", p.stem)
+            f.setdefault("endpoints", [])
+            for item in [f] + f["endpoints"]:
+                if not item.get("title") and item.get("title_ar"):
+                    item["title"] = item["title_ar"]
+            f.setdefault("title", f["slug"])
+            feats.append(f)
+    if args.surface:
+        feats = [f for f in feats if f["surface"] == args.surface]
+    if args.feature:
+        feats = [f for f in feats if f["slug"] == args.feature]
+    if args.screen:
+        feats = [f for f in feats if any(s["slug"] == args.screen for s in f.get("screens", []))]
+        for f in feats:
+            f["screens"] = [s for s in f["screens"] if s["slug"] == args.screen]
+            tagged = [e for e in f["endpoints"] if args.screen in e.get("screens", [])]
+            if tagged:
+                f["endpoints"] = tagged
+    if not feats:
+        sys.exit("nothing matches the source and filters")
+    return sorted(feats, key=lambda f: (keys.index(f["surface"]), f.get("order", 100), f["slug"]))
+
+
+def screens_md(out, feats):
+    screens = {}
+    for f in feats:
+        for s in f.get("screens", []):
+            m = screens.setdefault(s["slug"], {"s": s, "services": [], "files": []})
+            tagged = [e["name"] for e in f["endpoints"] if s["slug"] in e.get("screens", [])]
+            m["services"] += tagged or [e["name"] for e in f["endpoints"]]
+            m["files"].append("[%s](%s/%s.md)" % (f["slug"], f["surface"], f["slug"]))
+    if not screens:
+        return
+    lines = ["# " + L["screens"], "", L["generated"], ""]
+    for slug, m in screens.items():
+        s = m["s"]
+        lines += ["## " + slug, "", "- **%s:** %s" % (L["purpose"], as_text(s.get("purpose")) or "—"),
+                  "- **%s:** %s" % (L["design"], design_links(s.get("node", ""))),
+                  "- **%s:** %s" % (L["states"], as_text(s.get("states")) or "—"),
+                  "- **%s:** %s" % (L["actions"], as_text(s.get("actions")) or "—"),
+                  "- **%s:** %s" % (L["services"], ", ".join(dict.fromkeys(m["services"])) or L["none"]),
+                  "- **%s:** %s" % (L["file"], ", ".join(dict.fromkeys(m["files"]))), ""]
+    (out / "screens.md").write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+
+
+def questions_md(src, out, feats):
+    by_id = {}
+    for f in feats:
+        for q in f.get("questions", []):
+            if q["id"] in by_id:
+                sys.exit("duplicate question id " + q["id"])
+            by_id[q["id"]] = (q, f)
+    if not by_id:
+        return
+    top_file = src / "questions-top.json"
+    top = json.loads(top_file.read_text(encoding="utf-8")) if top_file.exists() else []
+    merged = {r for t in top for r in t.get("refs", [])}
+    if merged - set(by_id):
+        sys.exit("unknown ids in questions-top.json: %s" % sorted(merged - set(by_id)))
+    lines = ["# " + L["questions"], "", L["generated"], ""]
+    if top:
+        lines += ["## " + L["blocking"], ""] + table(
+            [L["decision"], L["owner"], L["blocks"], "ID"],
+            [(t["ask"], t.get("owner", ""), t.get("blocks", ""), ", ".join(t.get("refs", []))) for t in top]) + [""]
+    lines += ["## " + L["questions"], ""] + table(["ID", L["question"], L["owner"], L["file"]],
+        [(i, q["ask"], q.get("owner", "backend"), "[%s](%s/%s.md)" % (f["slug"], f["surface"], f["slug"]))
+         for i, (q, f) in by_id.items() if i not in merged])
+    (out / "open-questions.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def fill_error_block(out):
+    f, a, b = out / "00-foundation.md", "<!-- errors:start -->", "<!-- errors:end -->"
+    if not f.exists():
+        return
+    text = f.read_text(encoding="utf-8")
+    if a not in text or b not in text:
+        return
+    lines = [a, ""]
+    for i in CFG["errors"]:
+        name, _, body = shared_error(i)
+        lines += ["#### " + name, ""] + block(body)
+    f.write_text(text[:text.index(a)] + "\n".join(lines) + text[text.index(b):], encoding="utf-8")
+
+
+def build(src, out, feats, partial):
+    project, prefix = CFG["project"], CFG["project"]["file_prefix"]
+    ns = uuid.uuid5(uuid.NAMESPACE_URL, "contract-pack/" + project["name"])
+    titles = {s["key"]: s["title"] for s in CFG["surfaces"]}
+    folders = {k: [] for k in titles}
+    seen, variables, index = {}, {}, []
+    for f in feats:
+        d = out / f["surface"]
+        d.mkdir(parents=True, exist_ok=True)
+        (d / (f["slug"] + ".md")).write_text(feature_md(f, titles[f["surface"]]), encoding="utf-8")
+        items = []
+        for ep in f["endpoints"]:
+            key = (ep["method"], ep["path"])
+            if key in seen:
+                sys.exit("duplicate endpoint %s %s in %s and %s" % (*key, seen[key], f["slug"]))
+            seen[key] = f["slug"]
+            items.append(postman_item(ep))
+            for v in path_vars(ep["path"]) + list(ep.get("save", {})):
+                variables.setdefault(v, "")
+            token = auth_of(ep).get("token_var")
+            if token:
+                variables.setdefault(token, "")
+            index.append((titles[f["surface"]], ep["name"], "`%s /%s`" % (ep["method"], ep["path"]),
+                          "[%s](%s/%s.md)" % (f["slug"], f["surface"], f["slug"])))
+        if items:
+            folders[f["surface"]].append({"name": f["title"], "item": items})
+
+    collection = {
+        "info": {"_postman_id": str(uuid.uuid5(ns, "collection")), "name": project["name"] + " API",
+                 "description": project.get("description", ""),
+                 "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+        "item": [{"name": titles[k], "item": v} for k, v in folders.items() if v]}
+    env = {"base_url": CFG["base_url"], **CFG["environment"]}
+    for k, v in variables.items():
+        env.setdefault(k, v)
+    secret = re.compile(r"token|secret|otp|password|key", re.I)
+    environment = {"id": str(uuid.uuid5(ns, "environment")), "name": project["name"],
+                   "values": [{"key": k, "value": v, "type": "secret" if secret.search(k) else "default",
+                               "enabled": True} for k, v in env.items()],
+                   "_postman_variable_scope": "environment"}
+    (out / "postman").mkdir(parents=True, exist_ok=True)
+    (out / "postman" / (prefix + ".postman_collection.json")).write_text(dumps(collection) + "\n", encoding="utf-8")
+    (out / "postman" / (prefix + ".postman_environment.json")).write_text(dumps(environment) + "\n", encoding="utf-8")
+    if not partial:
+        (out / "endpoints.md").write_text("\n".join(
+            ["# " + L["endpoints"], "", L["generated"], ""]
+            + table([L["app"], L["service"], L["path"], L["file"]], index)) + "\n", encoding="utf-8")
+        screens_md(out, feats)
+        questions_md(src, out, feats)
+        fill_error_block(out)
+    print("features: %d, endpoints: %d, variables: %d" % (len(feats), len(index), len(env)))
+
+
+def check(feats):
+    ids, covered, bare = set(), set(), []
+    for f in feats:
+        ids |= {r["id"] for r in f.get("requirements", [])}
+        for ep in f["endpoints"]:
+            covered |= set(ep.get("covers", []))
+        if f.get("screens") and not f["endpoints"]:
+            bare.append(f["slug"])
+    print("covers ids with no requirement:", sorted(covered - ids) or "none")
+    print("requirements with no endpoint:", sorted(ids - covered) or "none")
+    print("features with screens but no endpoint:", sorted(bare) or "none")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("source", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--surface")
+    ap.add_argument("--feature")
+    ap.add_argument("--screen")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    shared = json.loads((args.source / "shared.json").read_text(encoding="utf-8"))
+    CFG.update(DEFAULTS, **shared)
+    CFG["project"] = dict(DEFAULTS["project"], **shared.get("project", {}))
+    L.update(LABELS, **CFG["labels"])
+    keys = [s["key"] for s in CFG["surfaces"]]
+    feats = load(args.source, keys, args)
+    build(args.source, args.out, feats, bool(args.surface or args.feature or args.screen))
+    if args.check:
+        check(feats)
+
+
+if __name__ == "__main__":
+    main()

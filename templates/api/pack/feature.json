@@ -1,0 +1,22 @@
+{
+  "title": "<Feature title>",
+  "order": 10,
+  "reliability": "proposed",
+  "summary": "<What the feature does>",
+  "requirements": [{ "id": "XX-01", "text": "<requirement>" }],
+  "rules": ["<business rule>"],
+  "screens": [{ "slug": "<screen_slug>", "node": "", "purpose": "", "states": "", "actions": "" }],
+  "endpoints": [
+    {
+      "name": "ListThings",
+      "title": "<title>",
+      "method": "GET",
+      "path": "client/things",
+      "auth": "client",
+      "screens": ["<screen_slug>"],
+      "covers": ["XX-01"],
+      "list": { "items": [{ "id": 1, "name": "<value>" }] }
+    }
+  ],
+  "questions": [{ "id": "Q-<feature>-1", "ask": "<open point>", "owner": "backend" }]
+}

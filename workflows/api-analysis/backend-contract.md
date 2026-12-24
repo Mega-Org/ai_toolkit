@@ -4,18 +4,30 @@ Checklist. Templates: [`../../templates/api/backend-request.md`](../../templates
 
 **Commit:** false (default). `--commit` shows files + message, then waits. `--no-commits` = default. Never create a branch. Never push.
 
+**Language:** generated documents (headings, labels, table headers, narrative) are in the project's base language: **English** unless the project sets another (`project.language` in `ai_specs/handoff/_source/shared.json`, or a line in `ai_docs/conventions.md`). Exact business wording, requirement quotes and UI copy may stay in their own language (for example Arabic), beside the base-language text.
+
 **Budget:** `request.md` ≤ 25 KB. Check reads the request ID list + reply answer matrix only (~2 KB), not the full reply until `apply`.
 
 ## Args
 
 ```text
-request <feature> [topic] [+figma] [--commit]
+request <feature> [topic] [+figma] [--surface <s>] [--postman] [--commit]
+request screen <slug> [--surface <s>] [--postman] [--commit]
+request app [--surface <s>|all] [--postman] [--commit]
 check <contract-folder> [--commit]
 apply <contract-folder> [--commit]
 intake <file> [--commit]
 ```
 
 `<contract-folder>` = `YYYY-MM-DD-<feature>-<topic>` or a path under `ai_specs/api/contracts/`. `topic` defaults to the feature slug. `+figma` is **request** only, and only for screens the user names.
+
+| Request scope | Output | Load |
+|---------------|--------|------|
+| `<feature>` (default) | contract folder + `request.md` | as under **request** below |
+| `screen <slug>` | contract folder `YYYY-MM-DD-<feature>-<slug>` + `request.md`, IDs for that screen only | that screen's design file + its feature README sections |
+| `app` | handoff pack ([**request app**](#request-app)) | every analysis source, phase by phase |
+
+`--surface` limits the work to one app or audience (names come from the project: e.g. client, staff, admin). `--postman` adds a collection and environment. `screen` and `app` are reserved words: a feature with either name is requested as `request <name> <topic>`.
 
 ## Load (once; skip missing; no toolkit INDEX.md)
 
@@ -29,6 +41,8 @@ intake <file> [--commit]
 
 **intake:** target file headings + endpoint paths only; `ai_specs/api/INDEX.md` **feature map** (headings and paths, not endpoint bodies).
 
+**`request app` is the exception** to the request budget and the narrow load: it reads all analysis sources.
+
 Read-once. Broad search → `explore` subagent. Do not invent fields.
 
 ## Stable IDs
@@ -38,10 +52,27 @@ Read-once. Broad search → `explore` subagent. Do not invent fields.
 ## request
 
 1. Ask only for **scope / out of scope** and **open questions** if they are missing. Wait.
-2. Create `ai_specs/api/contracts/YYYY-MM-DD-<feature>-<topic>/` and `request.md` from the request template. Paste **How you must reply** verbatim. Fill **ملخص للباكند** in full Arabic. Fill L from existing logic; D as screen-by-state tables (name + Figma only when undescribed; add `Q` when nothing exists).
+2. Create `ai_specs/api/contracts/YYYY-MM-DD-<feature>-<topic>/` and `request.md` from the request template. Paste **How you must reply** verbatim. Fill **Backend summary** in the base language (a translated summary under it is optional: add it when the user or project asks). Fill L from existing logic; D as screen-by-state tables (name + Figma only when undescribed; add `Q` when nothing exists).
    **Design-only feature:** the `### Proposed API` JSON **is** the request body — one `SM`/`SV` row per proposed operation with its JSON as the expected shape (copy verbatim, do not extend), paths `TBD`; every `TBD(backend)` in the README becomes a `Q` row. Mark the request `design-derived`.
 3. Add a register row, status `draft`. Create `INDEX.md` from the template if needed.
 4. Handoff ≤10 lines: path, ID count, budget (`wc -c`), next: send to backend, then `/backend-contract check <folder>` after a reply.
+
+### `--postman` (feature or screen)
+
+Also write the same operations as pack sources in the contract folder (`_source/shared.json` + `_source/<surface>/<feature>.json`, format in [`system-pack.md`](../../templates/api/system-pack.md)) and run `python3 ai_toolkit/bin/contract-pack <folder>/_source <folder>/pack`. Send `request.md` with `pack/postman/`. Endpoint names match the `SV` rows.
+
+## request app
+
+For developers without repo access, across the whole system. Format: [`system-pack.md`](../../templates/api/system-pack.md). Output: `ai_specs/handoff/`.
+
+1. Ask once: which surfaces, who builds what, base language (default English), what must stay private (commercial material, secrets, internal files), and whether screen images are needed.
+2. Plan the phases in `ai_specs/handoff/PLAN.md` and wait for approval: coverage matrix (requirement → screen → endpoint) → shared rules and data model → one surface at a time → pack check → register update.
+3. Write sources under `_source/`, generate with `bin/contract-pack`. Keep existing contract IDs (`SV`, `F`, `E`, `Q`) when a request already exists.
+4. Never invent silently: unknowns and source conflicts become questions with an owner. Mark reliability per feature; `app-verified` only after the app's models read the JSON.
+5. Pack check: collection parses, every `{{var}}` is in the environment, links resolve, no repo paths, tokens, other projects' data or private material, shapes agree across surfaces.
+6. Point `ai_specs/api/INDEX.md` and the contracts register at the pack. Existing requests stay.
+
+Replies still go through `check` / `apply` / `intake`, per feature.
 
 ## check
 

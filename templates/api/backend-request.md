@@ -46,15 +46,17 @@ We will not start Flutter implement-phase on this topic until the reply matches 
 
 ---
 
-## ملخص للباكند
+## Backend summary
 
-<!-- Full Arabic summary for backend. Same substance as today: what we need, independent states, access rules, banners, hide rules, what the MD reply must cover. Do not drop this section. -->
+<!-- Full summary for the backend, in the project's base language (default English): what we need, independent states, access rules, banners, hide rules, what the MD reply must cover. Do not drop this section. -->
 
-نحتاج عقداً لـ **`<topic>`** في ميزة **`<feature>`**.
+We need a contract for **`<topic>`** in the **`<feature>`** feature.
 
 - …
 
-نرجو إرجاع ملف MD يغطي كل المعرّفات (CH / L / D / SM / SV / F / SC / N / E / Q)، مع أمثلة المجموعة المحدّثة.
+Please return an MD file that covers every ID (CH / L / D / SM / SV / F / SC / N / E / Q), with updated collection examples.
+
+<!-- Optional: add "### Translated summary (<language>)" here with the same substance. -->
 
 ---
 
@@ -73,7 +75,7 @@ Each step: what the app does, the rule, and the field / status / service it depe
 
 ## App view — design (`D`)
 
-Screen-by-state tables. Screenshot paths optional. Arabic copy is language intent, not a string key. Screens with no description: name + Figma link only.
+Screen-by-state tables. Screenshot paths optional. Quoted UI copy (any language) is wording intent, not a string key. Screens with no description: name + Figma link only.
 
 Figma MCP only with `+figma` and only for screens the user names.
 

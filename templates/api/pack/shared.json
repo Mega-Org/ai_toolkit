@@ -1,0 +1,28 @@
+{
+  "project": { "name": "<Project name>", "file_prefix": "<short>", "description": "Proposed until the backend confirms.", "language": "en" },
+  "base_url": "http://localhost:8000/api",
+  "surfaces": [
+    { "key": "general", "title": "General" },
+    { "key": "client", "title": "Client app" }
+  ],
+  "auth": {
+    "none": { "label": "Public" },
+    "client": { "label": "Client account", "token_var": "client_token", "errors": ["401"], "gate_errors": [], "id_errors": [] }
+  },
+  "headers": [
+    { "key": "Accept", "value": "application/json" },
+    { "key": "Accept-Language", "value": "{{lang}}" }
+  ],
+  "environment": { "lang": "en" },
+  "envelope": { "key": "$key", "msg": "$msg", "code": "$code", "data": "$data", "errors": "$errors" },
+  "pagination": { "total_items": "$count", "per_page": "$per_page", "current_page": 1, "total_pages": 1 },
+  "page_query": { "page": 1, "per_page": 20 },
+  "success_message": "Done",
+  "errors": {
+    "401": { "name": "401 Unauthenticated", "code": 401, "key": "unauthenticated", "msg": "Please sign in" },
+    "404": { "name": "404 Not Found", "code": 404, "msg": "Not found" }
+  },
+  "not_found_error": "404",
+  "design_url": "",
+  "labels": {}
+}

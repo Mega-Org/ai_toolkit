@@ -11,6 +11,7 @@ Reusable skeletons for app-specific API **collection** knowledge bases. Copy int
 | [`api-readme.md`](api-readme.md) | How to use / update / send collection handoff (app `README.md`) |
 | [`contracts-index.md`](contracts-index.md) | Register: `ai_specs/api/contracts/INDEX.md` (contracts + intake docs) |
 | [`backend-request.md`](backend-request.md) | Contract request (`request.md`) — locked section order, stable IDs, ≤ 25 KB |
+| [`system-pack.md`](system-pack.md) | Handoff pack layout and JSON source format (`request app`, `--postman`); starters in `pack/`; built by `bin/contract-pack` |
 | [`backend-reply.md`](backend-reply.md) | Contract reply (`reply.md`) — answer matrix first |
 | [`backend-gaps.md`](backend-gaps.md) | Contract check output (`gaps-N.md`) |
 | [`api-index.md`](api-index.md) | Master index, collection IDs, feature map |
