@@ -23,7 +23,12 @@ unlock <path>      remove a path for good
 status             what is locked, what changed, which checks are on
 ```
 
-For one request only, the user types `--unlock-base <folder>` in their message instead.
+The user types these in their own message; never write them for the user:
+
+- `--unlock-base <folder>`: one folder, one request
+- `--pause-protect` / `--resume-protect`: everything, this session
+
+Whole app: the user runs `python3 tool/protect/protect.py pause 2h` (or `resume`) in a terminal.
 
 ## Load (once; no INDEX.md)
 

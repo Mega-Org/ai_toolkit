@@ -69,6 +69,19 @@ The user types the flag with a folder: `fix the button padding --unlock-base lib
 
 In Claude Code a hook enforces this. In other tools it is an instruction only.
 
+### Pause
+
+| Scope | The user does | Ends |
+|-------|---------------|------|
+| This session | Types `--pause-protect` at the start or end of a message | `--resume-protect`; other sessions stay locked |
+| Whole app | Runs `python3 tool/protect/protect.py pause 2h` in a terminal (default 2h, at most 24h) | When the time runs out, or `protect.py resume` |
+
+- Only the user pauses. An AI never types the flag for them or runs `pause`.
+- While paused: skip the proposal, change locked files only as far as the task needs, and show their full diff at the end.
+- The protection files and the commit check stay on.
+- The app pause is kept in the git folder, so it is never committed and affects this computer only.
+- Prefer `--unlock-base` for a single task. `protect.py status` shows any pause.
+
 ### Commit check
 
 Turn on with `bash ai_toolkit/setup/install-protect.sh --git-check`, once per clone. A commit with locked files stops. The user stages, runs `python3 tool/protect/protect.py approve` in a terminal, reads the diff, types yes, and commits again. Approval covers exactly that staged content. An AI never runs `approve` or `--no-verify`.
@@ -79,5 +92,6 @@ This prevents accidents; it is not a security boundary.
 
 - Shell commands are checked by pattern. An unusual script can still write a locked file; the commit check catches it later.
 - MCP tools that write files are not checked.
+- A session pause has no time limit. Reopening that same session keeps it paused.
 - `git reset`, `stash`, `pull` and `merge` are not checked.
 - `--no-verify` skips the commit check when a person uses it.

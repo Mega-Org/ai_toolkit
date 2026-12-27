@@ -3,7 +3,7 @@
 # Copyright 2026 Magdy Ebrahim
 """Base-code protection. The locked list is ai_docs/protected-paths.txt.
 
-People:  status | suggest | check <path>... | approve
+People:  status | suggest | check <path>... | approve | pause [30m|2h] | resume
 Hooks:   hook (Claude PreToolUse) | prompt (Claude UserPromptSubmit) | pre-commit
 """
 import fnmatch
@@ -14,13 +14,16 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 LIST = "ai_docs/protected-paths.txt"
 FLAG = "--unlock-base"
-STATE = "base-protect"  # folder inside the git dir: unlocks and commit approvals
+PAUSE, RESUME = "--pause-protect", "--resume-protect"
+MAX_PAUSE = 24 * 3600
+STATE = "base-protect"  # folder inside the git dir: unlocks, pauses and commit approvals
 
-# Locked whatever the list says, and never opened by the flag.
+# Locked whatever the list says, and never opened by a flag or a pause.
 GUARDS = (
     LIST,
     "tool/protect/",
@@ -112,17 +115,44 @@ def state_dir(root):
 
 # --- unlock flag -------------------------------------------------------------
 
-def unlock_file(root, session):
+def session_file(root, kind, session):
     d = state_dir(root)
-    return d / ("unlock-" + re.sub(r"\W", "_", session or "none") + ".json") if d else None
+    return d / (f"{kind}-" + re.sub(r"\W", "_", session or "none") + ".json") if d else None
 
 
 def unlocked(root, session):
-    f = unlock_file(root, session)
+    f = session_file(root, "unlock", session)
     try:
         return json.loads(f.read_text()) if f else []
     except (OSError, ValueError):
         return []
+
+
+def app_pause_file(root):
+    d = git(root, "rev-parse", "--git-common-dir").strip()  # shared by all worktrees
+    return root / d / STATE / "paused-until" if d else None
+
+
+def app_paused_until(root):
+    """End time of a whole-app pause, or None."""
+    try:
+        end = float(app_pause_file(root).read_text())
+    except (AttributeError, OSError, ValueError):
+        return None
+    return end if 0 < end - time.time() <= MAX_PAUSE else None
+
+
+def clock(end):
+    return time.strftime("%a %H:%M", time.localtime(end))
+
+
+def paused(root, session):
+    """Why protection is paused, or None."""
+    f = session_file(root, "pause", session)
+    if f and f.exists():
+        return "for this session"
+    end = app_paused_until(root)
+    return f"for the whole app until {clock(end)}" if end else None
 
 
 # Text the user did not type. Tags are matched to the end when left unclosed.
@@ -148,20 +178,28 @@ def parse_flag(prompt):
     return paths
 
 
+def has_flag(prompt, flag):
+    """Only at the start or end, so a message that talks about a flag does not use it."""
+    words = NOT_TYPED.sub(" ", prompt).split()
+    return bool(words) and flag in (words[0], words[-1])
+
+
 def cmd_prompt():
     data = json.load(sys.stdin)
     prompt = data.get("prompt") or ""
     if not NOT_TYPED.sub("", prompt).strip():
         return  # an automated message: neither unlocks nor locks again
     root = find_root(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
-    f = unlock_file(root, data.get("session_id"))
+    session = data.get("session_id")
+    f = session_file(root, "unlock", session)
     if f and f.exists():
         f.unlink()
+    notes = pause_notes(root, session, prompt)
     asked = parse_flag(prompt)
-    if asked is None:
+    if asked is None and not notes:
         return
-    patterns, opened, notes = read_list(root), [], []
-    for path in asked:
+    patterns, opened = read_list(root), []
+    for path in asked or []:
         _, rel = relative(path, root)
         if rel in (None, ".") or not (root / rel).exists():
             notes.append(f"{path}: not a path in this project, so nothing was unlocked for it.")
@@ -179,11 +217,30 @@ def cmd_prompt():
                        " full diff of locked files at the end.")
     elif opened:
         notes.insert(0, "No git repository, so the unlock could not be recorded.")
-    if not asked:
+    if asked == []:
         notes.append(f"{FLAG} was used without a folder. Nothing is unlocked. Ask which folder.")
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "UserPromptSubmit",
         "additionalContext": "[base protection] " + " ".join(notes)}}))
+
+
+def pause_notes(root, session, prompt):
+    f, notes = session_file(root, "pause", session), []
+    if has_flag(prompt, RESUME):
+        if f and f.exists():
+            f.unlink()
+        notes.append("The user resumed protection for this session. Tell them so in one line.")
+    elif has_flag(prompt, PAUSE):
+        if not f:
+            return ["No git repository, so the pause could not be recorded. Protection is still on."]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}")
+        notes.append(f"The user paused protection for this session. Tell them so in one line, and that {RESUME} ends it.")
+    why = paused(root, session)
+    if why:
+        notes.append(f"Protection is paused {why}. Skip the proposal step, change locked files only as far as the "
+                     "task needs, and show their full diff at the end. The protection files stay locked.")
+    return notes
 
 
 # --- Claude PreToolUse -------------------------------------------------------
@@ -263,7 +320,7 @@ def bash_targets(command, cwd):
 
 
 def bash_reason(command, cwd, session):
-    if re.search(r"protect\.py[\"']?\s+(approve|prompt)", command) or STATE in command:
+    if re.search(r"protect\.py[\"']?\s+(approve|prompt|pause)", command) or STATE in command:
         return "This command changes a base-protection approval. Only you should do that."
     if "core.hookspath" in command.lower() and not re.search(r"--get|--show|config\s+core\.hooksPath\s*($|[;&|])", command):
         return "This command changes the git hooks folder, which can switch the commit check off."
@@ -297,8 +354,10 @@ def needs_ask(root, rel, patterns, session, folder):
     locked = is_locked(rel, patterns) or (folder and (root / rel).is_dir() and covers_locked(rel, patterns))
     if not locked:
         return False
-    if is_guard(rel) or rel == ".":
-        return True
+    if is_guard(rel) or (folder and covers_locked(rel, [])):
+        return True  # a protection file, or a folder that holds one
+    if paused(root, session):
+        return False
     return not any(matches(u, rel) for u in unlocked(root, session))
 
 
@@ -387,6 +446,36 @@ def cmd_approve():
     return 0
 
 
+# --- pause for the whole app ---------------------------------------------------
+
+def cmd_pause(rest):
+    m = re.fullmatch(r"(\d+)([mh])", rest[0] if rest else "2h")
+    seconds = int(m.group(1)) * (60 if m.group(2) == "m" else 3600) if m else 0
+    if not 0 < seconds <= MAX_PAUSE:
+        print("Give a time up to 24h, such as 30m or 2h.", file=sys.stderr)
+        return 1
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("Pausing needs a person at a terminal. An AI must not run this.", file=sys.stderr)
+        return 1
+    f = app_pause_file(project())
+    if not f:
+        print("No git repository, so the pause cannot be recorded.", file=sys.stderr)
+        return 1
+    end = time.time() + seconds
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(str(end))
+    print(f"Protection is paused for the whole app until {clock(end)}, on this computer only."
+          "\nThe protection files and the git commit check stay on. End it early with: resume")
+    return 0
+
+
+def cmd_resume():
+    f = app_pause_file(project())
+    if f and f.exists():
+        f.unlink()
+    print(f"The whole-app pause is off. A session paused with {PAUSE} ends with {RESUME} in that session.")
+
+
 # --- status, check, suggest --------------------------------------------------
 
 def changed_files(root):
@@ -407,6 +496,12 @@ def cmd_status():
         hooks = ""
     on = "protect.py\\\" hook" in hooks and "protect.py\\\" prompt" in hooks
     print("Claude approval prompt: " + ("on" if on else "OFF"))
+    end, d = app_paused_until(root), state_dir(root)
+    if end:
+        print(f"⏸  Paused for the whole app until {clock(end)}")
+    sessions = len(list(d.glob("pause-*.json"))) if d else 0
+    if sessions:
+        print(f"⏸  Sessions paused with {PAUSE}: {sessions}")
     path = git(root, "rev-parse", "--git-path", "hooks/pre-commit").strip()
     hook = root / path if path else None
     active = bool(hook and hook.is_file() and os.access(hook, os.X_OK) and "protect.py" in hook.read_text(errors="replace"))
@@ -473,7 +568,8 @@ def cmd_suggest():
 def main(argv):
     cmd, rest = (argv[0] if argv else ""), argv[1:]
     table = {"hook": cmd_hook, "prompt": cmd_prompt, "pre-commit": cmd_pre_commit, "approve": cmd_approve,
-             "status": cmd_status, "suggest": cmd_suggest, "check": lambda: cmd_check(rest)}
+             "status": cmd_status, "suggest": cmd_suggest, "resume": cmd_resume,
+             "pause": lambda: cmd_pause(rest), "check": lambda: cmd_check(rest)}
     if cmd not in table:
         print(__doc__)
         return 1

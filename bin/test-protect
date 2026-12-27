@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 TOOLKIT = Path(__file__).resolve().parents[1]
@@ -148,6 +149,41 @@ def run(app):
     prompt("--unlock-base .")
     expect("never opens the whole project", edit("lib/core/a.dart"), "ask")
 
+    print("\nPause")
+    prompt("--unlock-base ai_docs")
+    expect("unlocking a folder does not free the list in it", hook("Bash", {"command": "rm -rf ai_docs"}), "ask")
+    prompt("what does --pause-protect do in this app?")
+    expect("talking about the flag does not pause", edit("lib/core/a.dart"), "ask")
+    prompt("<pasted_content id=1>--pause-protect</pasted_content id=1> look")
+    expect("ignored in pasted text", edit("lib/core/a.dart"), "ask")
+    ok("Claude is told it is paused", "paused" in prompt("redesign the cards --pause-protect"))
+    expect("session pause opens core", edit("lib/core/a.dart"), "pass")
+    expect("and shell commands", hook("Bash", {"command": "rm -rf lib"}), "pass")
+    ok("Claude is reminded on the next message", "paused" in prompt("continue"))
+    expect("lasts past the next message", edit("lib/material/b.dart"), "pass")
+    expect("other sessions stay locked", edit("lib/core/a.dart", session="s2"), "ask")
+    expect("the list stays locked", edit("ai_docs/protected-paths.txt"), "ask")
+    expect("the list's folder stays locked", hook("Bash", {"command": "rm -rf ai_docs"}), "ask")
+    prompt("--resume-protect")
+    expect("resume locks again", edit("lib/core/a.dart"), "ask")
+    script = "python3 tool/protect/protect.py "
+    expect("Claude running pause asks", hook("Bash", {"command": script + "pause 2h"}), "ask")
+    ok("pause refuses without a terminal", sh(script + "pause", app, stdin=subprocess.DEVNULL).returncode != 0)
+    ok("pause refuses more than 24h", b"up to 24h" in terminal(app, "pause", "25h"))
+    terminal(app, "pause", "30m")
+    expect("app pause opens every session", edit("lib/core/a.dart", session="s3"), "pass")
+    expect("app pause keeps the list locked", edit("ai_docs/protected-paths.txt"), "ask")
+    ok("status shows the app pause", "whole app until" in sh(script + "status", app).stdout)
+    until = app / ".git/base-protect/paused-until"
+    until.write_text(str(time.time() - 1))
+    expect("app pause runs out", edit("lib/core/a.dart"), "ask")
+    until.write_text(str(time.time() + 999999))
+    expect("a pause longer than 24h is ignored", edit("lib/core/a.dart"), "ask")
+    terminal(app, "pause")
+    sh(script + "resume", app)
+    expect("app resume locks again", edit("lib/core/a.dart"), "ask")
+    terminal(app, "pause")  # left on: the commit check below must still work
+
     print("\nCommit check")
     sh("git add lib/features/home && git commit -qm feature", app)
     ok("feature commit passes", sh("git log --oneline", app).stdout.count("\n") == 1)
@@ -165,27 +201,32 @@ def run(app):
 
     status = sh("python3 tool/protect/protect.py status", app).stdout
     ok("status reports both checks on", "prompt: on" in status and "check: on" in status, status)
+    sh(script + "resume", app)
     os.remove(app / "tool/protect/protect.py")
     expect("missing script does not block work", edit("lib/features/home/c.dart"), "pass")
 
 
 def approve(app):
-    """Answer yes in a pseudo-terminal, as a person would."""
+    terminal(app, "approve")
+
+
+def terminal(app, *args):
+    """Run protect.py in a pseudo-terminal, answering yes, as a person would."""
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(app)
         os.environ["GIT_PAGER"] = "cat"
-        os.execvp("python3", ["python3", "tool/protect/protect.py", "approve"])
+        os.execvp("python3", ["python3", "tool/protect/protect.py", *args])
     out = b""
     try:
-        while b"Type yes" not in out:
-            out += os.read(fd, 4096)
-        os.write(fd, b"yes\n")
-        while os.read(fd, 4096):
-            pass
+        while chunk := os.read(fd, 4096):
+            out += chunk
+            if out.endswith(b"Type yes: "):
+                os.write(fd, b"yes\n")
     except OSError:
         pass
     os.waitpid(pid, 0)
+    return out
 
 
 if __name__ == "__main__":
