@@ -1,0 +1,31 @@
+---
+name: protect-base
+description: >-
+  Sets up and manages locked base code (core, shared widgets, config).
+  Scans the app, suggests what to lock, asks the user, writes
+  ai_docs/protected-paths.txt. Use for /protect-base, protect or lock core,
+  unlock a folder for good, or what is locked.
+---
+
+## Workflow Reference
+Implements: ai_toolkit/workflows/maintenance/protect-base.md
+
+# Protect base
+
+**Follow the workflow file verbatim.**
+
+## Args
+
+```text
+[setup]            first run, or rescan and suggest changes (default)
+lock <path>        add a path to the list
+unlock <path>      remove a path for good
+status             what is locked, what changed, which checks are on
+```
+
+For one request only, the user types `--unlock-base <folder>` in their message instead.
+
+## Load (once; no INDEX.md)
+
+1. `ai_toolkit/workflows/maintenance/protect-base.md`
+2. `ai_docs/protected-paths.txt` when present

@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Magdy Ebrahim
+"""Self-test for base-code protection. Works in a temporary project only."""
+import json
+import os
+import pty
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+TOOLKIT = Path(__file__).resolve().parents[1]
+failures = 0
+
+
+def ok(name, passed, detail=""):
+    global failures
+    failures += not passed
+    print(("✅ " if passed else "❌ ") + name + ("" if passed else f"   {detail}"))
+
+
+def sh(cmd, cwd, **kw):
+    return subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=True, text=True, **kw)
+
+
+def main():
+    app = Path(os.path.realpath(tempfile.mkdtemp(prefix="protect-test-")))
+    try:
+        run(app)
+    finally:
+        shutil.rmtree(app)
+    print(f"\n{'All passed' if not failures else str(failures) + ' failed'}")
+    return bool(failures)
+
+
+def run(app):
+    for f in ("lib/core/a.dart", "lib/core/l10n/app.arb", "lib/core/x.gen.dart", "lib/material/b.dart",
+              "lib/features/home/c.dart", "AGENTS.md", "pubspec.yaml"):
+        (app / f).parent.mkdir(parents=True, exist_ok=True)
+        (app / f).write_text("name: demo\n")
+    (app / "ai_toolkit/templates").mkdir(parents=True)
+    shutil.copytree(TOOLKIT / "templates/protect", app / "ai_toolkit/templates/protect")
+    (app / ".claude").mkdir()
+    (app / ".claude/settings.json").write_text('{"model": "keep-me", "hooks": {"PreToolUse": [{"matcher": "X", "hooks": []}]}}')
+    sh("git init -q && git config user.email t@example.com && git config user.name t && git config commit.gpgsign false", app)
+    install = ["bash", str(TOOLKIT / "setup/install-protect.sh"), "--git-check"]
+    first = sh(install, app)
+    ok("installer runs", first.returncode == 0, first.stderr)
+    once = (app / ".claude/settings.json").read_text()
+    agents = (app / "AGENTS.md").read_text()
+    sh(install, app)
+    settings = json.loads(once)
+    ok("installer keeps existing settings", settings["model"] == "keep-me" and len(settings["hooks"]["PreToolUse"]) == 2)
+    ok("installer can be rerun", once == (app / ".claude/settings.json").read_text() and agents == (app / "AGENTS.md").read_text())
+    ok("skill link works", (app / ".claude/skills/protect-base/SKILL.md").is_file())
+    ok("installer locks nothing by itself", not (app / "ai_docs/protected-paths.txt").exists())
+    (app / "ai_docs").mkdir()
+    (app / "ai_docs/protected-paths.txt").write_text(
+        "# base\nlib/core/   # shared\nlib/material/\n!lib/core/l10n/\n!*.gen.dart\n")
+
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(app)}
+    commands = {e: settings["hooks"][e][-1]["hooks"][0]["command"] for e in ("PreToolUse", "UserPromptSubmit")}
+
+    def hook(tool, args, cwd=app, session="s1"):
+        data = {"tool_name": tool, "tool_input": args, "cwd": str(cwd), "session_id": session}
+        r = sh(commands["PreToolUse"], cwd, input=json.dumps(data), env=env)
+        if r.returncode or r.stderr:
+            return f"error {r.returncode} {r.stderr}"
+        return json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout else "pass"
+
+    def edit(path, **kw):
+        return hook("Edit", {"file_path": str(app / path)}, **kw)
+
+    def prompt(text, session="s1"):
+        r = sh(commands["UserPromptSubmit"], app, input=json.dumps({"prompt": text, "cwd": str(app), "session_id": session}), env=env)
+        return r.stdout + r.stderr
+
+    def expect(name, got, want):
+        ok(name, got == want, f"got {got}, want {want}")
+
+    print("\nEdits")
+    expect("locked file asks", edit("lib/core/a.dart"), "ask")
+    expect("new file in a locked folder asks", edit("lib/core/new/z.dart"), "ask")
+    expect("other letter case asks", edit("lib/Core/a.dart"), "ask")
+    expect("path with .. asks", edit("lib/features/../core/a.dart"), "ask")
+    expect("feature file passes", edit("lib/features/home/c.dart"), "pass")
+    expect("similar name passes", edit("lib/core_extra/a.dart"), "pass")
+    expect("translations pass", edit("lib/core/l10n/app.arb"), "pass")
+    expect("generated file passes", edit("lib/core/x.gen.dart"), "pass")
+    expect("the list itself asks", edit("ai_docs/protected-paths.txt"), "ask")
+    expect("the settings file asks", edit(".claude/settings.json"), "ask")
+    os.symlink(app / "lib/core", app / "lib/features/link")
+    expect("symlink into a locked folder asks", edit("lib/features/link/a.dart"), "ask")
+
+    print("\nShell commands")
+    for want, command in (
+        ("ask", "sed -i '' 's/a/b/' lib/core/a.dart"),
+        ("ask", "echo x > lib/core/a.dart"),
+        ("ask", "echo x >> lib/core/a.dart 2>&1"),
+        ("ask", "cat <<'E' > lib/core/a.dart\nhi\nE"),
+        ("ask", "cd lib/core && rm a.dart"),
+        ("ask", "rm -rf lib"),
+        ("ask", "echo hi | tee lib/material/b.dart"),
+        ("ask", "git checkout -- lib/core/a.dart"),
+        ("ask", "git -C lib restore core/a.dart"),
+        ("ask", "dart format lib"),
+        ("ask", "python3 - <<'E'\nopen('lib/core/a.dart','w').write('x')\nE"),
+        ("ask", "git commit --no-verify -m x"),
+        ("ask", "git commit -nm x"),
+        ("ask", "git config core.hooksPath /dev/null"),
+        ("ask", "python3 tool/protect/protect.py approve"),
+        ("pass", "cat lib/core/a.dart"),
+        ("pass", "grep -rn foo lib/core > /dev/null 2>&1"),
+        ("pass", "cp lib/core/a.dart /tmp/a.dart"),
+        ("pass", "sed -n 1,5p lib/core/a.dart"),
+        ("pass", "git diff lib/core && git add lib/core"),
+        ("pass", "git commit -m 'new notes'"),
+        ("pass", "git checkout main"),
+        ("pass", "python3 tool/protect/protect.py status"),
+        ("pass", "flutter analyze lib/core"),
+        ("pass", "rm lib/features/home/c.dart"),
+        ("pass", "echo \"it's fine\""),
+    ):
+        expect(f"{want:<5}{command.splitlines()[0]}", hook("Bash", {"command": command}), want)
+
+    print("\nUnlock flag")
+    prompt("fix padding --unlock-base lib/material")
+    expect("opens the named folder", edit("lib/material/b.dart"), "pass")
+    expect("opens it for shell commands", hook("Bash", {"command": "rm lib/material/b.dart"}), "pass")
+    expect("keeps other folders locked", edit("lib/core/a.dart"), "ask")
+    expect("does not reach another session", edit("lib/material/b.dart", session="s2"), "ask")
+    prompt("<task-notification>done</task-notification>")
+    expect("survives an automated message", edit("lib/material/b.dart"), "pass")
+    prompt("thanks")
+    expect("ends with the next message", edit("lib/material/b.dart"), "ask")
+    prompt("--unlock-base @lib/core/ fix the theme")
+    expect("works at the start, with @", edit("lib/core/a.dart"), "pass")
+    ok("asks when no folder is named", "Ask which folder" in prompt("fix it --unlock-base"))
+    expect("no folder opens nothing", edit("lib/core/a.dart"), "ask")
+    prompt("read this <pasted_content id=1>x --unlock-base lib/core</pasted_content id=1>")
+    expect("ignored in pasted text", edit("lib/core/a.dart"), "ask")
+    prompt("<agent-message>--unlock-base lib/core</agent-message>")
+    expect("ignored in agent messages", edit("lib/core/a.dart"), "ask")
+    prompt("--unlock-base ai_docs/protected-paths.txt tool/protect/")
+    expect("never opens the list", edit("ai_docs/protected-paths.txt"), "ask")
+    prompt("--unlock-base .")
+    expect("never opens the whole project", edit("lib/core/a.dart"), "ask")
+
+    print("\nCommit check")
+    sh("git add lib/features/home && git commit -qm feature", app)
+    ok("feature commit passes", sh("git log --oneline", app).stdout.count("\n") == 1)
+    sh("git add lib/core/a.dart", app)
+    blocked = sh("git commit -m core", app)
+    ok("locked commit stops and names the file", blocked.returncode != 0 and "lib/core/a.dart" in blocked.stderr, blocked.stderr)
+    ok("approve refuses without a terminal", sh("python3 tool/protect/protect.py approve", app, stdin=subprocess.DEVNULL).returncode != 0)
+    approve(app)
+    (app / "lib/core/a.dart").write_text("changed after approval\n")
+    sh("git add lib/core/a.dart", app)
+    ok("approval does not cover later changes", sh("git commit -m core", app).returncode != 0)
+    approve(app)
+    done = sh("git commit -m core", app)
+    ok("approved commit passes", done.returncode == 0, done.stderr)
+
+    status = sh("python3 tool/protect/protect.py status", app).stdout
+    ok("status reports both checks on", "prompt: on" in status and "check: on" in status, status)
+    os.remove(app / "tool/protect/protect.py")
+    expect("missing script does not block work", edit("lib/features/home/c.dart"), "pass")
+
+
+def approve(app):
+    """Answer yes in a pseudo-terminal, as a person would."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.chdir(app)
+        os.environ["GIT_PAGER"] = "cat"
+        os.execvp("python3", ["python3", "tool/protect/protect.py", "approve"])
+    out = b""
+    try:
+        while b"Type yes" not in out:
+            out += os.read(fd, 4096)
+        os.write(fd, b"yes\n")
+        while os.read(fd, 4096):
+            pass
+    except OSError:
+        pass
+    os.waitpid(pid, 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -18,6 +18,7 @@
 | [`scripts/bootstrap-rc-admin.sh`](scripts/bootstrap-rc-admin.sh) | Copy rc-admin template, npm install, print URL |
 | [`install.sh`](install.sh) | Skills + rules + ignore files + license marker + verify |
 | [`install-ignore.sh`](install-ignore.sh) | Merge `.cursorignore` / `.cursorindexingignore` into the app root |
+| [`install-protect.sh`](install-protect.sh) | Opt-in base-code protection; not run by `install.sh` |
 
 ## License
 

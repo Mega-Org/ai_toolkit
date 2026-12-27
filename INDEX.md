@@ -57,6 +57,7 @@ Feature delivery and bugfix resolve toolkit leaves via [`LOADMAP.md`](LOADMAP.md
 | Verify work or draft a PR | [`workflows/feature-delivery/verify-and-pr.md`](workflows/feature-delivery/verify-and-pr.md) — after phases `done` (or scoped review); lists open TBDs; **Commit:** false (default); `--commit` asks first |
 | Fix a bug | [`workflows/maintenance/bugfix.md`](workflows/maintenance/bugfix.md) — skill `/bugfix`; same args + LOADMAP; chat / tester report / resume fix folder; app-wide gotchas replace rows in `ai_docs/memory.md` |
 | Refactor existing code | [`workflows/maintenance/refactor.md`](workflows/maintenance/refactor.md) |
+| Lock base code / unlock / what is locked | [`workflows/maintenance/protect-base.md`](workflows/maintenance/protect-base.md) — skill `/protect-base`; opt-in via `setup/install-protect.sh` |
 | Upgrade dependencies | [`workflows/maintenance/dependency-upgrade.md`](workflows/maintenance/dependency-upgrade.md) |
 | Normalize icons / images (scoped rename + catalogs) | [`workflows/maintenance/normalize-assets.md`](workflows/maintenance/normalize-assets.md) — catalogs → `ai_specs/design/analysis/icons-catalog.md` / `images-catalog.md` |
 | Commit before work (opt-in) | [`workflows/git/commit-before-work.md`](workflows/git/commit-before-work.md) — only if the user asked to save a dirty tree first; show files + message; wait for yes |

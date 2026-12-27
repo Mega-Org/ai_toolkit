@@ -10,6 +10,7 @@
 |------|--------|
 | [`bugfix.md`](bugfix.md) | Lean loader + LOADMAP; persist `ai_specs/fixes/`; chat / QA / resume |
 | [`refactor.md`](refactor.md) | Safe refactors with architecture context |
+| [`protect-base.md`](protect-base.md) | Lock shared base code; propose before editing; `--unlock-base` for one request |
 | [`dependency-upgrade.md`](dependency-upgrade.md) | Upgrade packages and resolve breakage |
 | [`normalize-assets.md`](normalize-assets.md) | Rename scoped icons/images to app convention; write design `icons-catalog` / `images-catalog` |
 

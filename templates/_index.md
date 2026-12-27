@@ -17,6 +17,7 @@ Reusable Markdown skeletons for app-specific specs and documentation. Templates 
 | [`docs/integration-manifest.md`](docs/integration-manifest.md) | App integration manifest for RC store-ops |
 | [`docs/qa-intake.md`](docs/qa-intake.md) | Optional `ai_docs/qa-intake.md` — Excel/Jira column mapping for bugfix Mode B |
 | [`app-seed/`](app-seed/README.md) | Thin `CLAUDE.md` / `AGENTS.md` / Cursor rule / Makefile snippet for each app |
+| [`protect/`](protect/) | Base-code protection: script, rule, `/protect-base` skill, commit check (installed by [`../setup/install-protect.sh`](../setup/install-protect.sh)) |
 | [`cursor-ignore/`](cursor-ignore/) | `.cursorignore` and `.cursorindexingignore` templates (installed by [`../setup/install-ignore.sh`](../setup/install-ignore.sh)) |
 
 ## References

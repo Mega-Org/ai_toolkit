@@ -1,0 +1,10 @@
+---
+description: Locked base code — propose, wait for the user's yes, then edit
+alwaysApply: true
+---
+
+# Protected base code
+
+`ai_docs/protected-paths.txt` lists locked paths (`!` = open). Before changing one, by any tool or script, **stop** and show: why, and whether the feature can do it instead; every file with its diff; who uses it; for UI, how it will look. Edit only after the user's yes in chat. This also applies inside implement-phase and autopilot.
+
+`--unlock-base <folder>` typed by the user skips the proposal for that folder and request only; show the full diff at the end. Never add the flag, approve, or bypass the checks yourself. Detail: `ai_toolkit/workflows/maintenance/protect-base.md`.
