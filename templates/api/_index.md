@@ -26,6 +26,13 @@ Reusable skeletons for app-specific API **collection** knowledge bases. Copy int
 | [`collection-handoff.md`](collection-handoff.md) | Dated archive under `handoff/`; `COLLECTION_HANDOFF.md` is a pointer |
 | [`reanalysis-delta.md`](reanalysis-delta.md) | History entry after reanalyze |
 | [`response-capture-log.md`](response-capture-log.md) | Per-feature log of real captured responses (from test-and-capture) |
+| [`app-map.md`](app-map.md) | `/connect-api`: server, dashboard, roles, allowed changes |
+| [`status-map.md`](status-map.md) | `/connect-api`: server status, who changes it, what each role sees |
+| [`bugs.md`](bugs.md) | `/connect-api`: bugs proven by a test, with their state |
+| [`connect-plan.md`](connect-plan.md) | `/connect-api`: the plan approved before a run |
+| [`feature-scenarios.md`](feature-scenarios.md) | Per-feature live test scenarios |
+| [`feature-results.md`](feature-results.md) | Per-feature results and screenshots |
+| [`api-test.config.json`](api-test.config.json) | Settings of `bin/api-test` → `tool/api/api-test.json` |
 | [`screen-requirement.md`](screen-requirement.md) | Per-screen expected data + API needs (design → API bridge; planning-only) |
 
 ## References

@@ -37,6 +37,7 @@ Each stage writes to its **own folder** in the app repo's `ai_specs/`, so nothin
         ▼
  9. make-plan             →  ai_specs/features/<slug>/README.md + plan.md
 10. implement-phase       →  code (one phase at a time)
+    connect-api           →  API is live: replace fake data, test on a device (trial)
 11. verify-and-pr         →  PR when all phases are done
 ```
 
@@ -56,6 +57,7 @@ Steps 1–3 can run in any order (they are independent sources). Steps 4–8 are
 | 8 | Run endpoints + save real examples | `Test and capture API responses` | [`api-analysis/test-and-capture.md`](api-analysis/test-and-capture.md) | `api/features/*/captured/` + collection |
 | 9 | Plan a feature to build | `make-plan feature <slug>` | [`feature-delivery/make-plan.md`](feature-delivery/make-plan.md) | `ai_specs/features/<slug>/` |
 | 10 | Build one phase | `implement-phase` | [`feature-delivery/implement-phase.md`](feature-delivery/implement-phase.md) | code |
+| – | Connect features to the live API | `/connect-api <feature> ..` | [`api-analysis/connect-feature-api.md`](api-analysis/connect-feature-api.md) | code, `api/features/*/results.md`, `api/bugs.md` |
 | 11 | Verify + open PR | `verify and PR` | [`feature-delivery/verify-and-pr.md`](feature-delivery/verify-and-pr.md) | PR |
 
 Supporting workflows you can run anytime: [`session/bootstrap-session.md`](session/bootstrap-session.md) (load context), [`git/commit-after-phase.md`](git/commit-after-phase.md) (opt-in; `--commit` asks first), [`worklog/update-worklog.md`](worklog/update-worklog.md), [`maintenance/bugfix.md`](maintenance/bugfix.md).
@@ -99,6 +101,7 @@ Because several folders use the same feature slug, agents follow a strict priori
 | Have BRD + Figma, no API yet | 1 → 2 → 3 → (send to backend) → 9 (with `TBD(backend)`) |
 | API collection already exists | 4 → 5 → 6 → 7 → 9 → 10 → 11 |
 | API is live and you want real examples | add 8 after 7 |
+| App is built on fake data and the API is live | `/connect-api` per feature or small group |
 | Just building one feature from existing specs | 9 → 10 → 11 |
 | Fixing a bug | [`maintenance/bugfix.md`](maintenance/bugfix.md) |
 

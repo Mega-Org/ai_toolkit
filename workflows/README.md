@@ -13,7 +13,7 @@
 | [`session/`](session/_index.md) | Start or resume a session; load context in a fixed order | [`session/_index.md`](session/_index.md) |
 | [`feature-delivery/`](feature-delivery/_index.md) | Spec-driven planning, phased implementation, verify / PR — writes **build** layer `ai_specs/features/` | [`feature-delivery/_index.md`](feature-delivery/_index.md) |
 | [`product-analysis/`](product-analysis/_index.md) | Turn BRDs, Figma, and product sources into app-specific AI-readable specs (`brd/`, `design/`, `api/screen-requirements/`) | [`product-analysis/_index.md`](product-analysis/_index.md) |
-| [`api-analysis/`](api-analysis/_index.md) | Ingest/analyze/reanalyze API collections; pack collection handoff; backend contract; test & capture | [`api-analysis/_index.md`](api-analysis/_index.md) |
+| [`api-analysis/`](api-analysis/_index.md) | Ingest/analyze/reanalyze API collections; pack collection handoff; backend contract; test & capture; connect features to the live API | [`api-analysis/_index.md`](api-analysis/_index.md) |
 | [`maintenance/`](maintenance/_index.md) | Bugs, refactors, dependency upgrades, normalize assets | [`maintenance/_index.md`](maintenance/_index.md) |
 | [`git/`](git/_index.md) | Opt-in commits (default is none; `--commit` asks first) | [`git/_index.md`](git/_index.md) |
 | [`worklog/`](worklog/README.md) | Daily worklog, TODOs, management reports | [`worklog/README.md`](worklog/README.md) |

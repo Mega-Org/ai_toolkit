@@ -14,7 +14,7 @@ bash ai_toolkit/setup/install.sh
 ```
 
 3. Open [`INDEX.md`](INDEX.md) for session bootstrap and task routing.
-4. Use the five skills: `feature-make-plan`, `feature-implement-phase`, `bugfix`, `autopilot-plan`, `backend-contract`.
+4. Use the seven skills: `feature-make-plan`, `feature-implement-phase`, `bugfix`, `autopilot-plan`, `backend-contract`, `feature-verify-pr`, `connect-api` (trial).
 
 Full install steps: [`INSTALL.md`](INSTALL.md). New project: [`docs/installation/new-project-setup.md`](docs/installation/new-project-setup.md). Upgrade: [`docs/migration/upgrading-ai-toolkit.md`](docs/migration/upgrading-ai-toolkit.md).
 
@@ -23,7 +23,7 @@ Full install steps: [`INSTALL.md`](INSTALL.md). New project: [`docs/installation
 | Area | What you get |
 |------|----------------|
 | Workflows | Make-plan, implement-phase, autopilot, bugfix, plus analysis and git playbooks |
-| Cursor templates | Five skills and Cursor rules under [`templates/cursor-skills/`](templates/cursor-skills/) and [`templates/cursor-rules/`](templates/cursor-rules/) |
+| Cursor templates | Seven skills and Cursor rules under [`templates/cursor-skills/`](templates/cursor-skills/) and [`templates/cursor-rules/`](templates/cursor-rules/) |
 | Install scripts | [`setup/install.sh`](setup/install.sh) copies skills/rules into `.cursor/` and merges ignore files at the app root |
 | Rules and patterns | Stack guidance under [`rules/`](rules/) and [`patterns/`](patterns/) |
 | Docs | [`docs/`](docs/) — installation, workflows, rules, tooling, migration |
@@ -46,6 +46,7 @@ Full install steps: [`INSTALL.md`](INSTALL.md). New project: [`docs/installation
 - `INDEX.md`: the AI entrypoint. Read this first in every session.
 - `bin/toolkit`: repo-local CLI to add/sync/pull/push the toolkit submodule in each app.
 - `bin/l10n-add`: section-aware ARB inserts (dry-run default). Docs: [`docs/tooling/l10n-add.md`](docs/tooling/l10n-add.md).
+- `bin/api-test`: live API test script for `/connect-api`. Docs: [`docs/workflows/connect-api-guide.md`](docs/workflows/connect-api-guide.md).
 - `alias/`: shell aliases and command shortcuts — overview [`alias/_index.md`](alias/_index.md).
 - `setup/`: install scripts (`install.sh`, skills, rules, ignore files, verify) plus project checklists — overview [`setup/_index.md`](setup/_index.md).
 - `rules/`: short must / must-not guidance — overview [`rules/_index.md`](rules/_index.md).

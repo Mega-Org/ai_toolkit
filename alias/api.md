@@ -14,6 +14,7 @@ Short intents to route agents into `ai_toolkit/workflows/api-analysis/`. These a
 | `Ingest API collection` | [`../workflows/api-analysis/ingest-collection.md`](../workflows/api-analysis/ingest-collection.md) |
 | `Pack collection handoff` / `Export collection handoff` | [`../workflows/api-analysis/pack-collection-handoff.md`](../workflows/api-analysis/pack-collection-handoff.md) |
 | `/backend-contract request <feature> [topic]` (also `check` / `apply` / `intake`) | [`../workflows/api-analysis/backend-contract.md`](../workflows/api-analysis/backend-contract.md) |
+| `/connect-api <feature> ..` (also `setup` / `--retest`) | [`../workflows/api-analysis/connect-feature-api.md`](../workflows/api-analysis/connect-feature-api.md) |
 | `Test and capture API responses` / `Capture API responses` | [`../workflows/api-analysis/test-and-capture.md`](../workflows/api-analysis/test-and-capture.md) |
 | `Screen data analysis` / `What APIs does each screen need` | [`../workflows/product-analysis/screen-data-analysis.md`](../workflows/product-analysis/screen-data-analysis.md) |
 

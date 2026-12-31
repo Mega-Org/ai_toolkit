@@ -1,0 +1,47 @@
+---
+name: connect-api
+description: >-
+  Connects one or more app features to the live API: writes a plan for
+  approval, tests the API, replaces fake data, checks the screens on a
+  device, and gives one review list of bugs and decisions. Keeps backend
+  bugs open until a retest passes. Never commits unless --commit (asks
+  first). Use for /connect-api, connect a feature to the real API, run the
+  contract swap phase, or retest backend fixes.
+---
+
+## Workflow Reference
+Implements: ai_toolkit/workflows/api-analysis/connect-feature-api.md
+
+# Connect API
+
+**Follow the workflow file verbatim.** Agent mode only. No Cursor plan.
+
+## Args
+
+```text
+setup
+<feature> [<feature> ..] [--plan-only | --go] [--no-device] [--android] [--real-device] [--unit-tests] [--commit]
+--retest [<bug id> ..]
+```
+
+| Option | Does |
+|---|---|
+| `setup` | Creates the missing app files, lists what is still needed. Never overwrites |
+| `--plan-only` | Writes the plan and stops |
+| `--go` | Skips the plan review. The bug review and the final review stay |
+| `--no-device` | API tests only. The result says "screens not tested" |
+| `--android` | Android emulator as well as the iPhone simulator |
+| `--real-device` | Prepares the build and the steps; the person taps |
+| `--unit-tests` | Also writes new code tests |
+| `--retest` | Repeats the checks of open backend bugs, then their screens |
+
+**Commit:** false unless `--commit` (then ask).
+
+## Load (once; no toolkit INDEX.md)
+
+1. `ai_toolkit/workflows/api-analysis/connect-feature-api.md`
+2. `ai_toolkit/rules/testing/live-api-testing.md`
+3. App: `ai_specs/api/app-map.md`, `ai_specs/api/bugs.md`
+4. Per feature, when its turn comes: the load list in the workflow
+
+Read-once. Never load the collection snapshot or the whole inventory: use `ai_toolkit/bin/api-test`.

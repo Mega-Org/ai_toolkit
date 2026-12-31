@@ -42,6 +42,8 @@ Also in the README: entities + one model each, Feature Logic (app / producer suc
 4. Set that datasource's `_useFake = false`. Remove fixtures when HTTP is verified.
 5. INDEX row: API column → contract link.
 
+When the API is callable, `/connect-api <feature>` runs steps 3–4 with live tests: [`../api-analysis/connect-feature-api.md`](../api-analysis/connect-feature-api.md).
+
 ## Done when
 
 Every screen in the design KB maps to a phase, every proposed field has a source, every gap is `TBD(owner)`, and the exit steps are listed in `plan.md` as a final phase.

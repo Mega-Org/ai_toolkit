@@ -60,7 +60,7 @@ Update `INDEX.md` **Last capture** note when that file exists.
 Before any live call, run this gate and **stop to ask** on any red flag:
 
 1. **Environment** — Confirm the base URL is **non-production**. Only call production if the user explicitly authorizes it in this session.
-2. **Method risk** — Order **reads (GET) first**. For **write / destructive** methods (`POST` / `PUT` / `PATCH` / `DELETE`), **stop and ask** before executing. Use disposable test data. Never run bulk or destructive operations without explicit confirmation.
+2. **Method risk** — Order **reads (GET) first**. For **write / destructive** methods (`POST` / `PUT` / `PATCH` / `DELETE`), **stop and ask** before executing. Exception: writes listed in a `/connect-api` plan that the user approved for this run and server are already answered ([`connect-feature-api.md`](connect-feature-api.md)); deletes and payments are still asked for. Use disposable test data. Never run bulk or destructive operations without explicit confirmation.
 3. **Auth** — Obtain the token via the documented auth flow (e.g. login endpoint) at runtime. Do **not** hardcode or persist tokens.
 4. **Secrets / PII** — Never store tokens, passwords, emails, phone numbers, or other PII in the KB or in saved examples. Redact with placeholders before saving.
 

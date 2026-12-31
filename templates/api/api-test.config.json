@@ -1,0 +1,35 @@
+{
+  "environment": "test",
+  "base_url": "https://api.example.test/api/",
+  "snapshot": "ai_specs/api/source/snapshot.json",
+  "inventory": "ai_specs/api/analysis/inventory.md",
+  "private_dir": "secrets/api-testing",
+  "headers": { "Accept": "application/json" },
+  "lang_header": "Accept-Language",
+  "lang": "en",
+  "requests_per_minute": 50,
+  "workers": 4,
+  "skip_reads": ["payments/callback"],
+  "key_field": "key",
+  "status_fields": ["status"],
+  "vars": { "order_id": "" },
+  "roles": {
+    "client": {
+      "path_prefix": "user/",
+      "session_check": "user/profile",
+      "login": [
+        {
+          "path": "user/login",
+          "fields": { "phone": "{ask:Phone}" },
+          "ok": [200]
+        },
+        {
+          "path": "user/check-code",
+          "fields": { "phone": "{ask:Phone}", "code": "{secret:Code}" },
+          "ok": [200]
+        }
+      ],
+      "token": "data.token"
+    }
+  }
+}

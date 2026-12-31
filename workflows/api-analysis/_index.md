@@ -16,6 +16,8 @@ Reusable playbooks and templates stay in `ai_toolkit/`. Project facts live in ea
 | Ingest / refresh snapshot only | [`ingest-collection.md`](ingest-collection.md) |
 | Build file to send to collection owners | [`pack-collection-handoff.md`](pack-collection-handoff.md) |
 | Backend contract (`/backend-contract` request / check / apply / intake) | [`backend-contract.md`](backend-contract.md) — skill `/backend-contract`. Register: `ai_specs/api/contracts/INDEX.md`. |
+| Run endpoints and save real examples | [`test-and-capture.md`](test-and-capture.md) |
+| Connect features to the live API, tested (`/connect-api`, trial) | [`connect-feature-api.md`](connect-feature-api.md) |
 
 Full end-to-end order (sources → build): [`../full-pipeline.md`](../full-pipeline.md).
 
@@ -55,6 +57,7 @@ ai_specs/api/features/<feature>/edit-brief.md
 | [`pack-collection-handoff.md`](pack-collection-handoff.md) | Dated archive + 3-line pointer in `COLLECTION_HANDOFF.md` |
 | [`test-and-capture.md`](test-and-capture.md) | Run endpoints, capture real success/error responses, save examples into the collection |
 | [`backend-contract.md`](backend-contract.md) | `/backend-contract` request / check / apply / intake |
+| [`connect-feature-api.md`](connect-feature-api.md) | `/connect-api`: plan, test, connect, check on a device, bug review, retest |
 
 ## References
 

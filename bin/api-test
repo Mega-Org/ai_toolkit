@@ -1,0 +1,556 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Magdy Ebrahim
+"""Test an app's live API from its collection snapshot. Guide: docs/workflows/connect-api-guide.md
+
+  login ROLE                   a person signs in here; the session is saved in the private folder
+  sessions                     which saved sessions still work
+  set NAME=VALUE ..            save an id for this machine (order_id=12)
+  read FEATURE|all             send the safe GET requests, compare each answer with its saved example
+  call METHOD PATH [k=v ..]    one request; k=@file sends a file. Not GET: --write. DELETE: also --delete
+  retest [ID ..]               repeat checks saved by "call --check ID --expect CODE"
+  statuses FEATURE|all         status values seen in the saved answers (no request is sent)
+
+Run from the app root. Settings: tool/api/api-test.json (or --config FILE). Saved answers and checks
+stay in the private folder, which must be ignored by git, because they can hold personal data.
+Exit code: 0 good, 1 a request or check failed, 2 wrong use or refused.
+"""
+import argparse
+import collections
+import concurrent.futures
+import datetime
+import getpass
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path.cwd()
+CFG = {}
+SECRET_KEY = re.compile(r"token|password|secret|authorization|otp|^code$|debug_code", re.I)
+_sent, _lock = collections.deque(), threading.Lock()
+
+
+def stop(message):
+    print("error: " + message, file=sys.stderr)
+    sys.exit(2)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an answer to report. Following it could send the token to another host."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+# ---------- settings and private folder ----------
+
+def load_config(path):
+    file = ROOT / path
+    if not file.is_file():
+        stop(f"{path} not found. Copy ai_toolkit/templates/api/api-test.config.json there and fill it.")
+    try:
+        CFG.update(json.loads(file.read_text(encoding="utf-8")))
+    except ValueError as e:
+        stop(f"{path} is not valid JSON: {e}")
+    for key in ("base_url", "snapshot", "private_dir", "roles"):
+        if not CFG.get(key):
+            stop(f"{path}: '{key}' is missing")
+    if not CFG["base_url"].endswith("/"):
+        CFG["base_url"] += "/"
+
+
+def box():
+    folder = ROOT / CFG["private_dir"]
+    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True)
+    if inside.returncode == 0:
+        ignored = subprocess.run(["git", "check-ignore", "-q", str(folder / "state.json")], cwd=ROOT)
+        if ignored.returncode != 0:
+            stop(f"{CFG['private_dir']} is not ignored by git. Add it to .gitignore first.")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def write_private(file, data):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    file.chmod(0o600)
+
+
+def state():
+    file = ROOT / CFG["private_dir"] / "state.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+
+
+def role_of(path):
+    for name, role in CFG["roles"].items():
+        if role.get("path_prefix") and path.startswith(role["path_prefix"]):
+            return name
+    return "guest"
+
+
+# ---------- requests ----------
+
+def take_turn():
+    """Wait only when the last minute is already full."""
+    with _lock:
+        if len(_sent) >= int(CFG.get("requests_per_minute", 50)):
+            time.sleep(max(0, _sent.popleft() + 60 - time.time()))
+        _sent.append(time.time())
+
+
+def encode(fields):
+    if not any(str(v).startswith("@") for v in fields.values()):
+        return urllib.parse.urlencode(fields).encode(), "application/x-www-form-urlencoded"
+    mark, out = uuid.uuid4().hex, []
+    for key, value in fields.items():
+        head = f'--{mark}\r\nContent-Disposition: form-data; name="{key}"'
+        if str(value).startswith("@"):
+            file = Path(value[1:])
+            if not file.is_file():
+                stop(f"file not found: {file}")
+            kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+            out += [f'{head}; filename="{file.name}"\r\nContent-Type: {kind}\r\n\r\n'.encode(), file.read_bytes(), b"\r\n"]
+        else:
+            out.append(f"{head}\r\n\r\n{value}\r\n".encode())
+    out.append(f"--{mark}--\r\n".encode())
+    return b"".join(out), f"multipart/form-data; boundary={mark}"
+
+
+def send(method, path, role="guest", fields=None, lang=None):
+    if "://" in path or path.startswith("//"):
+        stop("give a path of the configured server, not a full address")
+    headers = dict(CFG.get("headers", {}))
+    if CFG.get("lang_header"):
+        headers[CFG["lang_header"]] = lang or CFG.get("lang", "en")
+    if role != "guest":
+        token = state().get("tokens", {}).get(role)
+        if not token:
+            stop(f"not signed in as {role}. A person runs: ai_toolkit/bin/api-test login {role}")
+        headers["Authorization"] = "Bearer " + token
+    data, fields = None, fields or {}
+    if method == "GET":
+        if fields:
+            path += ("&" if "?" in path else "?") + urllib.parse.urlencode(fields)
+    else:
+        data, headers["Content-Type"] = encode(fields)
+    take_turn()
+    request = urllib.request.Request(CFG["base_url"] + path.lstrip("/"), data=data, headers=headers, method=method)
+    start = time.time()
+    try:
+        with OPENER.open(request, timeout=30) as r:
+            code, body, kind = r.status, r.read(), r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        code, body, kind = e.code, e.read(), e.headers.get("Content-Type", "")
+    except OSError as e:
+        return 0, f"<no answer: {e}>", 0
+    ms = int((time.time() - start) * 1000)
+    try:
+        return code, json.loads(body), ms
+    except ValueError:
+        return code, f"<{kind}, {len(body)} bytes>", ms
+
+
+def dig(data, dotted):
+    for part in dotted.split("."):
+        if isinstance(data, list) and part.isdigit() and int(part) < len(data):
+            data = data[int(part)]
+        elif isinstance(data, dict):
+            data = data.get(part)
+        else:
+            return None
+    return data
+
+
+def hide(data, key=""):
+    if isinstance(data, dict):
+        return {k: hide(v, k) for k, v in data.items()}
+    if isinstance(data, list):
+        return [hide(v, key) for v in data]
+    return "<hidden>" if SECRET_KEY.search(key) and isinstance(data, str) and data else data
+
+
+def message(body):
+    if not isinstance(body, dict):
+        return str(body)
+    return " ".join(str(body[k]) for k in ("key", "msg", "message", "error") if isinstance(body.get(k), (str, int)))
+
+
+# ---------- collection ----------
+
+def clean_path(raw):
+    raw = re.sub(r"^(\{\{[^}]+\}\}|https?://[^/]+)/?", "", raw.strip())
+    return raw.split("?")[0].lstrip("/")
+
+
+def operations(snapshot):
+    """Yield (method, path, {status: example body}) from Postman 2.1 or OpenAPI 3."""
+    if "paths" in snapshot:
+        for path, item in snapshot["paths"].items():
+            for method, op in item.items():
+                if method.upper() not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+                    continue
+                examples = {}
+                for code, answer in (op.get("responses") or {}).items():
+                    content = ((answer.get("content") or {}).get("application/json") or {})
+                    many = [x.get("value") for x in (content.get("examples") or {}).values() if isinstance(x, dict)]
+                    body = content.get("example", many[0] if many else None)
+                    if body is not None and str(code).isdigit():
+                        examples[int(code)] = body
+                yield method.upper(), path.lstrip("/"), examples
+        return
+
+    def walk(items):
+        for item in items:
+            if "item" in item:
+                yield from walk(item["item"])
+            elif "request" in item:
+                yield item
+
+    for item in walk(snapshot.get("item", [])):
+        r = item["request"]
+        url = r["url"] if isinstance(r["url"], str) else r["url"].get("raw", "")
+        examples = {}
+        for x in item.get("response") or []:
+            try:
+                examples.setdefault(x.get("code"), json.loads(x.get("body") or ""))
+            except ValueError:
+                pass
+        yield r["method"].upper(), clean_path(url), examples
+
+
+def feature_map():
+    """(method, path) -> feature, from the inventory table. Columns are found by their titles."""
+    file, rows, columns = ROOT / CFG.get("inventory", ""), {}, None
+    if not file.is_file():
+        return rows
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("|"):
+            columns = None
+            continue
+        cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+        if columns is None:
+            titles = [c.lower() for c in cells]
+            columns = [titles.index(t) for t in ("feature", "method", "path")] if {"feature", "method", "path"} <= set(titles) else []
+        elif columns and len(cells) > max(columns):
+            feature, method, path = (cells[i] for i in columns)
+            rows[(method.upper(), clean_path(path))] = feature
+    return rows
+
+
+def fill(path, values):
+    """Replace {{x}}, {x} and :x. Returns (path, names without a value)."""
+    missing = []
+
+    def put(m):
+        name = next(g for g in m.groups() if g)
+        value = str(values.get(name) or "")
+        if not value:
+            missing.append(name)
+        return urllib.parse.quote(value, safe="")
+
+    return re.sub(r"\{\{([\w-]+)\}\}|\{([\w-]+)\}|(?<=/):([\w-]+)", put, path), missing
+
+
+# ---------- comparing ----------
+
+def shape(x, at="", out=None):
+    """{path: set of types}; list rows are merged under []."""
+    out = {} if out is None else out
+    kinds = {dict: "object", list: "list", str: "string", bool: "bool", int: "number", float: "number", type(None): "null"}
+    out.setdefault(at or ".", set()).add(kinds[type(x)])
+    if isinstance(x, dict):
+        for k, v in x.items():
+            shape(v, f"{at}.{k}", out)
+    elif isinstance(x, list):
+        for v in x:
+            shape(v, f"{at}[]", out)
+    return out
+
+
+def compare(example, live):
+    a, b = shape(example), shape(live)
+
+    def parent(p):
+        return re.sub(r"(\.[^.\[\]]+|\[\])$", "", p) or "."
+
+    return ([p for p in a if p not in b and parent(p) in b],
+            [p for p in b if p not in a and parent(p) in a],
+            [f"{p} ({'/'.join(sorted(a[p]))} -> {'/'.join(sorted(b[p]))})" for p in a if p in b and a[p] != b[p]])
+
+
+# ---------- commands ----------
+
+def cmd_login(a):
+    role = CFG["roles"].get(a.role) or stop(f"unknown role {a.role}. Known: {', '.join(CFG['roles'])}")
+    if not role.get("login"):
+        stop(f"no login steps for {a.role} in the settings")
+    if not sys.stdin.isatty():
+        stop("a person must run login in a terminal and type the code or password")
+    folder, answers, body = box(), {}, None
+
+    def value(text):
+        def ask(m):
+            kind, label = m.groups()
+            if label not in answers:
+                answers[label] = (getpass.getpass if kind == "secret" else input)(label + ": ").strip()
+            return answers[label]
+        return re.sub(r"\{(ask|secret):([^}]+)\}", ask, str(text))
+
+    for step in role["login"]:
+        fields = {k: value(v) for k, v in step.get("fields", {}).items()}
+        code, body, _ = send(step.get("method", "POST"), step["path"], fields=fields)
+        print(code, step["path"], message(body))
+        if code not in step.get("ok", [200]):
+            return 1
+    token = dig(body, role.get("token", "data.token"))
+    if not token:
+        print("signed in, but no token at " + role.get("token", "data.token"))
+        return 1
+    saved = state()
+    saved.setdefault("tokens", {})[a.role] = token
+    write_private(folder / "state.json", saved)
+    print(f"Signed in as {a.role}. The session is saved in {CFG['private_dir']}.")
+    return 0
+
+
+def cmd_sessions(_):
+    tokens, bad = state().get("tokens", {}), 0
+    for name, role in CFG["roles"].items():
+        if name not in tokens:
+            result = "not signed in"
+        elif not role.get("session_check"):
+            result = "saved, not checked (no session_check in the settings)"
+        else:
+            code, _, _ = send("GET", role["session_check"], name)
+            result = "works" if code == 200 else f"does not work ({code or 'no answer'})"
+        bad += result != "works"
+        print(f"{name}: {result}")
+    return 1 if bad else 0
+
+
+def cmd_set(a):
+    saved = state()
+    for pair in a.pairs:
+        name, _, value = pair.partition("=")
+        if not _ or SECRET_KEY.search(name):
+            stop(f"use NAME=VALUE, and never a code, password or token: {name}")
+        saved.setdefault("vars", {})[name] = value
+    write_private(box() / "state.json", saved)
+    return 0
+
+
+def cmd_read(a):
+    file = ROOT / CFG["snapshot"]
+    if not file.is_file():
+        stop(f"{CFG['snapshot']} not found")
+    snapshot, saved = json.loads(file.read_text(encoding="utf-8")), state()
+    values = {v["key"]: v.get("value") for v in snapshot.get("variable") or [] if "key" in v}
+    values.update({k: v for k, v in CFG.get("vars", {}).items() if v})
+    values.update(saved.get("vars", {}))
+    features, folder = feature_map(), box() / "captures" / datetime.date.today().isoformat()
+    known = set(features.values())
+    if a.feature != "all" and a.feature not in known:
+        stop(f"no feature '{a.feature}' in the inventory. Known: {', '.join(sorted(known)) or 'none'}")
+    skip, jobs, skipped = [re.compile(p) for p in CFG.get("skip_reads", [])], [], []
+    for method, path, examples in operations(snapshot):
+        feature = features.get((method, path), "_orphan")
+        if method != "GET" or a.feature not in ("all", feature):
+            continue
+        real, missing = fill(path, values)
+        role = role_of(path)
+        if any(p.search(path) for p in skip):
+            skipped.append(f"{path}: listed in skip_reads")
+        elif missing:
+            skipped.append(f"{path}: no value for {', '.join(missing)}")
+        elif role != "guest" and role not in saved.get("tokens", {}):
+            skipped.append(f"{path}: not signed in as {role}")
+        else:
+            jobs.append((real, role, feature, examples))
+
+    def one(job):
+        real, role, feature, examples = job
+        code, body, ms = send("GET", real, role)
+        write_private(folder / feature / (re.sub(r"\W+", "_", real) + f".{role}.{code}.json"), body)
+        lines = []
+        if code in examples:
+            for title, rows in zip(("missing", "new", "type"), compare(examples[code], body)):
+                if rows:
+                    more = f" .. +{len(rows) - 12}" if len(rows) > 12 and not a.full else ""
+                    lines.append(f"    {title}: " + "; ".join(rows if a.full else rows[:12]) + more)
+        elif examples:
+            lines.append(f"    no saved example for {code}")
+        return code, f"{code} {ms}ms {role} {real}", lines
+
+    good = bad = 0
+    with concurrent.futures.ThreadPoolExecutor(int(CFG.get("workers", 4))) as pool:
+        for code, head, lines in pool.map(one, jobs):
+            failed = code == 0 or code == 429 or code >= 500
+            bad += failed
+            good += 200 <= code < 300
+            if lines or not 200 <= code < 300 or a.full:
+                print("\n".join([head] + lines))
+    for line in skipped:
+        print("SKIP " + line)
+    print(f"{len(jobs)} sent: {good} answered 2xx, {len(jobs) - good - bad} answered 3xx-4xx, {bad} failed. "
+          f"{len(skipped)} skipped, not tested.")
+    return 1 if bad else 0
+
+
+def allow(method, write, delete):
+    if method == "GET":
+        return
+    if CFG.get("environment") != "test":
+        stop("writes are refused: 'environment' in the settings is not 'test'")
+    if not write:
+        stop("this changes data on the server. Add --write if the approved plan lists it")
+    if method == "DELETE" and not delete:
+        stop("this deletes data. Ask the person first, then add --delete")
+
+
+def judge(code, body, expect, expect_key):
+    if expect and code != expect:
+        return f"expected {expect}, got {code}"
+    if expect_key:
+        key_field = CFG.get("key_field") or "key"
+        got = dig(body, key_field)
+        if str(got) != expect_key:
+            return f"expected {key_field}={expect_key}, got {got}"
+    return ""
+
+
+def cmd_call(a):
+    allow(a.method, a.write, a.delete)
+    for pair in a.fields:
+        if "=" not in pair:
+            stop(f"use name=value: {pair}")
+    fields = dict(pair.split("=", 1) for pair in a.fields)
+    secret = [k for k in fields if SECRET_KEY.search(k)]
+    if secret:
+        stop(f"{', '.join(secret)}: codes, passwords and tokens are typed by a person with 'login', not here")
+    if a.role != "guest" and a.role not in CFG["roles"]:
+        stop(f"unknown role {a.role}. Known: guest, {', '.join(CFG['roles'])}")
+    if a.check and not (a.expect or a.expect_key):
+        stop("--check needs --expect or --expect-key")
+    folder = box()
+    code, body, ms = send(a.method, a.path, a.role, fields, a.lang)
+    print(f"{code} {ms}ms {a.role} {a.method} {a.path}")
+    text = json.dumps(hide(body), ensure_ascii=False, indent=1)
+    print(text if a.full or len(text) <= 3000 else text[:3000] + f"\n.. {len(text) - 3000} more characters, use --full")
+    if a.feature:
+        name = re.sub(r"\W+", "_", f"{a.method}_{a.path}") + f".{a.role}.{code}.json"
+        write_private(folder / "captures" / datetime.date.today().isoformat() / a.feature / name, body)
+    if a.check:
+        write_private(folder / "checks" / (re.sub(r"[^\w-]+", "_", a.check) + ".json"), {
+            "id": a.check, "method": a.method, "path": a.path, "role": a.role, "lang": a.lang,
+            "fields": fields, "expect": a.expect, "expect_key": a.expect_key})
+        print(f"check {a.check} saved")
+    wrong = judge(code, body, a.expect, a.expect_key)
+    if wrong:
+        print("FAIL " + wrong)
+    return 1 if wrong or code == 0 or (code >= 500 and a.expect != code) else 0
+
+
+def cmd_retest(a):
+    folder = ROOT / CFG["private_dir"] / "checks"
+    checks = {c["id"]: c for c in (json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder.glob("*.json")))}
+    unknown = [i for i in a.ids if i not in checks]
+    if unknown:
+        stop(f"no saved check: {', '.join(unknown)}. Saved: {', '.join(checks) or 'none'}")
+    failed = skipped = passed = 0
+    for i in a.ids or checks:
+        c = checks[i]
+        if c["method"] != "GET" and (not a.write or (c["method"] == "DELETE" and not a.delete)):
+            print(f"SKIP {i}: changes data, add --write" + (" --delete" if c["method"] == "DELETE" else ""))
+            skipped += 1
+            continue
+        allow(c["method"], a.write, a.delete)
+        code, body, _ = send(c["method"], c["path"], c["role"], c["fields"], c.get("lang"))
+        wrong = "no answer" if code == 0 else judge(code, body, c["expect"], c["expect_key"])
+        failed, passed = failed + bool(wrong), passed + (not wrong)
+        print(f"{'FAIL' if wrong else 'PASS'} {i}: {wrong or message(body)}")
+    print(f"{passed} passed, {failed} failed, {skipped} skipped, not tested.")
+    return 1 if failed else 0
+
+
+def cmd_statuses(a):
+    seen = collections.defaultdict(collections.Counter)
+    wanted = CFG.get("status_fields", ["status"])
+
+    def look(data):
+        if isinstance(data, dict):
+            for field in wanted:
+                value = dig(data, field)
+                if isinstance(value, (str, int)) and not isinstance(value, bool):
+                    seen[field][str(value)] += 1
+            for v in data.values():
+                look(v)
+        elif isinstance(data, list):
+            for v in data:
+                look(v)
+
+    folder = ROOT / CFG["private_dir"] / "captures"
+    files = [f for f in folder.glob("*/*/*.json") if a.feature in ("all", f.parent.name)]
+    for f in files:
+        look(json.loads(f.read_text(encoding="utf-8")))
+    for field, values in seen.items():
+        print(f"{field}: " + ", ".join(f"{v} ({n})" for v, n in values.most_common()))
+    print(f"{len(files)} saved answers read. A status that is not listed was not seen.")
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(prog="api-test", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default="tool/api/api-test.json")
+    s = p.add_subparsers(dest="command", metavar="COMMAND", required=True)
+
+    def add(name, run):
+        x = s.add_parser(name)
+        x.set_defaults(run=run)
+        return x
+
+    add("login", cmd_login).add_argument("role")
+    add("sessions", cmd_sessions)
+    add("set", cmd_set).add_argument("pairs", nargs="+")
+    x = add("read", cmd_read)
+    x.add_argument("feature")
+    x.add_argument("--full", action="store_true")
+    x = add("call", cmd_call)
+    x.add_argument("method", type=str.upper, choices=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    x.add_argument("path")
+    x.add_argument("fields", nargs="*")
+    x.add_argument("--as", dest="role", default="guest")
+    x.add_argument("--lang")
+    x.add_argument("--write", action="store_true")
+    x.add_argument("--delete", action="store_true")
+    x.add_argument("--feature", help="save the answer under this feature")
+    x.add_argument("--expect", type=int, help="HTTP status that means passed")
+    x.add_argument("--expect-key", help="value of the answer's key field that means passed")
+    x.add_argument("--check", metavar="ID", help="save this request for retest, e.g. B1")
+    x.add_argument("--full", action="store_true")
+    x = add("retest", cmd_retest)
+    x.add_argument("ids", nargs="*")
+    x.add_argument("--write", action="store_true")
+    x.add_argument("--delete", action="store_true")
+    add("statuses", cmd_statuses).add_argument("feature")
+    a = p.parse_args()
+    load_config(a.config)
+    return a.run(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

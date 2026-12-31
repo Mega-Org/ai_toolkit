@@ -27,7 +27,7 @@ bash ai_toolkit/setup/install-ignore.sh
 bash ai_toolkit/setup/verify-setup.sh
 ```
 
-`verify-setup.sh` checks `.cursor/skills/` and the five `SKILL.md` files (`autopilot-plan`, `feature-make-plan`, `feature-implement-phase`, `bugfix`, `backend-contract`). It warns if `.cursorignore` or `.cursorindexingignore` is missing. It does not check rules.
+`verify-setup.sh` checks `.cursor/skills/` and the seven `SKILL.md` files (`autopilot-plan`, `feature-make-plan`, `feature-implement-phase`, `bugfix`, `backend-contract`, `feature-verify-pr`, `connect-api`). It warns if `.cursorignore` or `.cursorindexingignore` is missing. It does not check rules.
 
 ## Review the diff
 

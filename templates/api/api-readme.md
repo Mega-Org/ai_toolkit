@@ -17,6 +17,7 @@ This folder is the app's **API collection** knowledge base (Postman / Apidog / O
 | One feature | `Analyze API feature <name>` |
 | Refresh snapshot only | `Ingest API collection` |
 | File for collection owners | `Pack collection handoff` |
+| Connect features to the live API | `/connect-api <feature> ..` (also `setup`, `--retest`) |
 | Backend contract | `/backend-contract request <feature> [topic]` (check / apply / intake) |
 
 ## Where files live
@@ -31,6 +32,9 @@ ai_specs/api/
   source/handoff/           ← backend reference docs (intake header only)
   analysis/                 ← inventory, gaps-index, journeys (`workflows.md` = API journeys, not agent playbooks)
   features/<feature>/       ← collection KB for this slug (not root `ai_specs/features/` build specs)
+  app-map.md, status-map.md ← servers, roles, statuses (`/connect-api setup`)
+  bugs.md                   ← bugs proven by a test
+  runs/                     ← approved connect plans
   history/                  ← reanalysis deltas
   handoff/                  ← dated collection handoff archives (send the latest)
 ```

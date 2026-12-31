@@ -21,7 +21,7 @@ kb() { wc -c < "$1" | tr -d ' '; }
 
 [ -d ".cursor/skills" ] && echo "✅ .cursor/skills/" || fail ".cursor/skills/ missing"
 
-for skill in autopilot-plan feature-make-plan feature-implement-phase bugfix backend-contract feature-verify-pr; do
+for skill in autopilot-plan feature-make-plan feature-implement-phase bugfix backend-contract feature-verify-pr connect-api; do
   if [ -f ".cursor/skills/$skill/SKILL.md" ]; then
     echo "✅ $skill"
   else

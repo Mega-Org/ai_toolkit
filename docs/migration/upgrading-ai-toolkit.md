@@ -62,7 +62,7 @@ Autopilot is new. Install adds `.cursor/skills/autopilot-plan/` when that skill 
 
 ## 5. After upgrade
 
-1. Confirm verify output lists the six skills (including `backend-contract` and `feature-verify-pr`).
+1. Confirm verify output lists the seven skills (including `backend-contract`, `feature-verify-pr` and `connect-api`).
 2. Check `.cursor/.ai_toolkit_version` matches [`../../VERSION`](../../VERSION).
 3. Open [`../workflows/overview.md`](../workflows/overview.md) for autopilot and verify-pr commands.
 4. Optional: copy [`../../templates/app-seed/preferences.md`](../../templates/app-seed/preferences.md) → `ai_docs/preferences.md`.

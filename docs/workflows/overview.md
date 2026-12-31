@@ -1,15 +1,16 @@
 # Workflows
 
-Four playbooks cover feature planning, one-phase implementation, sequential phase runs, and bug fixes. The files under [`../../workflows/`](../../workflows/) are the source of truth. Cursor commands come from the installed skills (see [Installation](../installation/new-project-setup.md)).
+Five playbooks cover feature planning, one-phase implementation, sequential phase runs, connecting the live API, and bug fixes. The files under [`../../workflows/`](../../workflows/) are the source of truth. Cursor commands come from the installed skills (see [Installation](../installation/new-project-setup.md)).
 
 | Workflow | Use it when | Canonical file |
 |----------|-------------|----------------|
 | Make plan | You need a feature spec and a phased plan | [`make-plan.md`](../../workflows/feature-delivery/make-plan.md) |
 | Implement phase | A `plan.md` exists and you want one phase done | [`implement-phase.md`](../../workflows/feature-delivery/implement-phase.md) |
 | Autopilot | Pending phases in a plan should run in order | [`autopilot-phases.md`](../../workflows/feature-delivery/autopilot-phases.md) |
+| Connect API (trial) | The app runs on fake data and the real API is live | [`connect-feature-api.md`](../../workflows/api-analysis/connect-feature-api.md) |
 | Bugfix | Something is broken and you need a fix, not a feature plan | [`bugfix.md`](../../workflows/maintenance/bugfix.md) |
 
-Guides: [make-plan](make-plan-guide.md), [implement-phase](implement-phase-guide.md), [autopilot](autopilot-guide.md), [bugfix](bugfix-guide.md). Shared loader and handoff: [working-rules](working-rules.md). Checklists stay under [`../../workflows/`](../../workflows/); this folder holds explanations.
+Guides: [make-plan](make-plan-guide.md), [implement-phase](implement-phase-guide.md), [autopilot](autopilot-guide.md), [connect API](connect-api-guide.md), [bugfix](bugfix-guide.md). Shared loader and handoff: [working-rules](working-rules.md). Checklists stay under [`../../workflows/`](../../workflows/); this folder holds explanations.
 
 ## When to use each
 

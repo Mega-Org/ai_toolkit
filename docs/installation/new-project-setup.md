@@ -57,6 +57,8 @@ git diff -- .cursor/skills .cursor/rules .cursorignore .cursorindexingignore
 - `feature-implement-phase`
 - `bugfix`
 - `backend-contract`
+- `feature-verify-pr`
+- `connect-api`
 
 A missing skill prints a warning. The closing `Verified` line means the skills directory exists. Details are in [`../../INSTALL.md`](../../INSTALL.md).
 
@@ -69,5 +71,7 @@ After those `SKILL.md` files are in `.cursor/skills/`, Cursor can run:
 - `/bugfix`
 - `/autopilot-plan`
 - `/backend-contract`
+- `/feature-verify-pr`
+- `/connect-api`
 
 Workflows under `ai_toolkit/workflows/` and rules under `ai_toolkit/rules/` are read in place. The installer only copies Cursor skills and Cursor rules into `.cursor/`. Skill runs load checklists plus [`../../LOADMAP.md`](../../LOADMAP.md) cards. Full sessions may start at [`../../INDEX.md`](../../INDEX.md).

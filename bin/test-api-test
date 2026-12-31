@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Magdy Ebrahim
+"""Self-test for bin/api-test against a small fake server on this machine. Run: ai_toolkit/bin/test-api-test"""
+import http.server
+import json
+import os
+import pty
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+TOOL = Path(__file__).resolve().parent / "api-test"
+SEEN = []  # (method, path, authorization, body)
+FIXED = {"phone": False}
+
+
+class Fake(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def answer(self, code, body, headers=()):
+        self.send_response(code)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def handle_all(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("latin-1")
+        auth, path = self.headers.get("Authorization"), self.path.replace("/api/", "", 1)
+        SEEN.append((self.command, path, auth, body))
+        if path == "user/login":
+            ok = FIXED["phone"] or "phone=12345678" not in body
+            return self.answer(200 if ok else 422, {"key": "success" if ok else "fail", "msg": "login"})
+        if path == "user/check-code":
+            ok = "code=4321" in body
+            return self.answer(200 if ok else 422, {"key": "ok" if ok else "wrong_code", "data": {"token": "T0KEN"} if ok else None})
+        if path == "away":
+            return self.answer(302, {}, [("Location", "/api/stolen")])
+        if path.startswith("user/") and auth != "Bearer T0KEN":
+            return self.answer(401, {"key": "unauthenticated"})
+        if path == "user/profile":
+            return self.answer(200, {"data": {"name": "A", "age": "7", "extra": 1, "token": "T0KEN"}})
+        if path == "user/orders/12":
+            return self.answer(200, {"data": {"status": {"name": "OPEN"}}})
+        if path == "broken":
+            return self.answer(500, {"message": "boom"})
+        return self.answer(200, {"key": "success", "data": []})
+
+    do_GET = do_POST = do_DELETE = handle_all
+
+
+def request(method, path, code=None, body=None):
+    r = {"name": path, "request": {"method": method, "url": {"raw": "{{base}}/" + path}}, "response": []}
+    if code:
+        r["response"].append({"code": code, "body": json.dumps(body)})
+    return r
+
+
+def main():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    app = Path(tempfile.mkdtemp())
+    subprocess.run(["git", "init", "-q", str(app)], check=True)
+    config = {
+        "environment": "test", "base_url": f"http://127.0.0.1:{server.server_port}/api", "snapshot": "snap.json",
+        "inventory": "inv.md", "private_dir": "secrets/t", "skip_reads": ["callback"], "status_fields": ["status.name"],
+        "requests_per_minute": 500,
+        "roles": {"client": {"path_prefix": "user/", "session_check": "user/profile", "token": "data.token", "login": [
+            {"path": "user/login", "fields": {"phone": "{ask:Phone}"}},
+            {"path": "user/check-code", "fields": {"phone": "{ask:Phone}", "code": "{secret:Code}"}}]}}}
+    (app / "cfg.json").write_text(json.dumps(config))
+    (app / "snap.json").write_text(json.dumps({"item": [{"name": "f", "item": [
+        request("GET", "user/profile", 200, {"data": {"name": "A", "age": 7, "gone": 1}}),
+        request("GET", "user/orders/{{order_id}}"), request("GET", "callback"), request("GET", "broken"),
+        request("POST", "user/orders")]}]}))
+    (app / "inv.md").write_text("# Inventory\n\n| Feature | Method | Path |\n|---|---|---|\n| account | GET | `/user/profile` |\n"
+                                "| orders | GET | `/user/orders/{{order_id}}` |\n| orders | POST | `/user/orders` |\n"
+                                "| misc | GET | `/callback` |\n| misc | GET | `/broken` |\n")
+
+    def run(*args):
+        r = subprocess.run([sys.executable, str(TOOL), "--config", "cfg.json", *args], cwd=app, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    def person_login(phone, code):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(app)
+            os.execv(sys.executable, [sys.executable, str(TOOL), "--config", "cfg.json", "login", "client"])
+        out = b""
+        for wait, text in ((b"Phone: ", phone), (b"Code: ", code)):
+            while wait not in out:
+                try:
+                    out += os.read(fd, 1024)
+                except OSError:
+                    break
+            os.write(fd, text.encode() + b"\n")
+        while True:
+            try:
+                chunk = os.read(fd, 1024)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+        return os.WEXITSTATUS(os.waitpid(pid, 0)[1]), out.decode()
+
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append(ok)
+        print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     {detail}"))
+
+    r = run("call", "GET", "list")
+    check("refuses a private folder that git does not ignore", r[0] == 2 and "not ignored" in r[1], r)
+    (app / ".gitignore").write_text("secrets/\n")
+
+    r = run("login", "client")
+    check("login refuses to run without a person", r[0] == 2 and "person" in r[1], r)
+    r = run("read", "account")
+    check("read skips a role that is not signed in", r[0] == 0 and "not signed in as client" in r[1] and "1 skipped" in r[1], r)
+    r = person_login("512345678", "4321")
+    check("a person can sign in", r[0] == 0 and "Signed in as client" in r[1], r)
+    check("the code is not shown", "4321" not in r[1], r)
+    check("the session file is private", oct((app / "secrets/t/state.json").stat().st_mode)[-3:] == "600")
+    r = run("sessions")
+    check("sessions reports a working session", r == (0, "client: works\n"), r)
+
+    r = run("read", "account")
+    check("read finds missing, new and changed fields", all(x in r[1] for x in ("missing: .data.gone", ".data.extra", "number -> string")), r)
+    r = run("read", "orders")
+    check("read skips a path without an id", "no value for order_id" in r[1], r)
+    run("set", "order_id=12")
+    r = run("read", "orders")
+    check("read uses a saved id", "1 sent: 1 answered 2xx" in r[1], r)
+    check("read never sends a write", not any(m == "POST" and p == "user/orders" for m, p, _, _ in SEEN))
+    r = run("read", "misc")
+    check("read reports a server error and a skipped path", r[0] == 1 and "500" in r[1] and "skip_reads" in r[1], r)
+    check("skipped path was not sent", not any(p == "callback" for _, p, _, _ in SEEN))
+    r = run("read", "nothing")
+    check("read refuses an unknown feature", r[0] == 2, r)
+    r = run("statuses", "orders")
+    check("statuses lists the values seen", "status.name: OPEN (1)" in r[1], r)
+
+    count = len(SEEN)
+    r1, r2 = run("call", "POST", "user/orders", "a=1"), run("call", "DELETE", "user/orders/12", "--write")
+    check("a write needs --write, a delete needs --delete", r1[0] == 2 and r2[0] == 2 and len(SEEN) == count, (r1, r2))
+    r = run("call", "POST", "user/check-code", "code=1", "--write")
+    check("call refuses codes and passwords", r[0] == 2 and len(SEEN) == count, r)
+    r = run("call", "GET", "http://127.0.0.1/x")
+    check("call refuses another server", r[0] == 2 and len(SEEN) == count, r)
+    r = run("call", "GET", "user/profile", "--as", "client")
+    check("call hides tokens", r[0] == 0 and "T0KEN" not in r[1] and "<hidden>" in r[1], r)
+    r = run("call", "GET", "away")
+    check("a redirect is reported, not followed", r[1].startswith("302") and not any(p == "stolen" for _, p, _, _ in SEEN), r)
+    (app / "a.txt").write_text("file text")
+    run("call", "POST", "upload", "name=x", "doc=@a.txt", "--write")
+    check("a file is sent", "file text" in SEEN[-1][3] and 'filename="a.txt"' in SEEN[-1][3], SEEN[-1])
+
+    r = run("call", "POST", "user/login", "phone=12345678", "--write", "--expect", "200", "--check", "B1")
+    check("a wrong answer fails and is saved as a check", r[0] == 1 and "expected 200, got 422" in r[1], r)
+    r = run("retest")
+    check("retest does not repeat a write by itself", "SKIP B1" in r[1] and "0 passed" in r[1], r)
+    r = run("retest", "B1", "--write")
+    check("retest still fails before the fix", r[0] == 1 and "FAIL B1" in r[1], r)
+    FIXED["phone"] = True
+    r = run("retest", "B1", "--write")
+    check("retest passes after the fix", r[0] == 0 and "PASS B1" in r[1], r)
+
+    config["environment"] = "production"
+    (app / "cfg.json").write_text(json.dumps(config))
+    count = len(SEEN)
+    r1, r2 = run("call", "POST", "x", "--write"), run("retest", "B1", "--write")
+    check("writes are refused when it is not a test server", r1[0] == 2 and r2[0] == 2 and len(SEEN) == count, (r1, r2))
+
+    (app / "snap.json").write_text(json.dumps({"openapi": "3.0.0", "paths": {"/user/profile": {"get": {"responses": {
+        "200": {"content": {"application/json": {"example": {"data": {"name": 1}}}}}}}}}}))
+    r = run("read", "account")
+    check("OpenAPI snapshots work too", ".data.name (number -> string)" in r[1], r)
+
+    print(f"{sum(results)} of {len(results)} passed")
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

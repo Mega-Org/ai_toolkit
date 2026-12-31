@@ -50,13 +50,17 @@ In the search panel, turn off the gear icon **Use Exclude Settings** for a one-o
 
 ### Skills
 
-`install-skills.sh` copies these five directories from `ai_toolkit/templates/cursor-skills/` into `.cursor/skills/`:
+`install-skills.sh` copies these seven directories from `ai_toolkit/templates/cursor-skills/` into `.cursor/skills/`:
 
 - `feature-make-plan`
 - `feature-implement-phase`
 - `bugfix`
 - `autopilot-plan`
 - `backend-contract`
+- `feature-verify-pr`
+- `connect-api`
+
+To install or update one skill and leave the others untouched, name it: `bash ai_toolkit/setup/install-skills.sh connect-api`. When the app has a `.claude/skills/` folder, this also links the skill there.
 
 The copy includes nested files. `autopilot-plan` brings `modes/`, `features/`, `examples/`, and `TEAM_GUIDE.md.template` along with `SKILL.md.template`. Every file whose name ends in `.template` is renamed by stripping that suffix (`SKILL.md.template` becomes `SKILL.md`). Files that already have no `.template` suffix are copied unchanged.
 
@@ -87,6 +91,8 @@ git diff -- .cursor/skills .cursor/rules .cursorignore .cursorindexingignore
   - `.cursor/skills/feature-implement-phase/SKILL.md`
   - `.cursor/skills/bugfix/SKILL.md`
   - `.cursor/skills/backend-contract/SKILL.md`
+  - `.cursor/skills/feature-verify-pr/SKILL.md`
+  - `.cursor/skills/connect-api/SKILL.md`
 
 A missing skill prints a warning and does not increase the error count. When the skills directory exists, the script ends with `Verified`. When it does not, the script ends with a warning and the error count.
 
